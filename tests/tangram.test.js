@@ -1,0 +1,176 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mount, piecePolygon, questions, validatePlacement } from '../src/tangram.js';
+
+// Compare silhouettes after translation, rotation, or reflection, ignoring
+// which boundary vertex was listed first.
+function outlineKey(outline) {
+  const alternatives = [];
+  for (const direction of [-1, 1]) {
+    for (let turn = 0; turn < 8; turn++) {
+      const angle = turn * Math.PI / 4;
+      const c = Math.cos(angle), s = Math.sin(angle);
+      const transformed = outline.map(([x, y]) => [x * direction * c - y * s, x * direction * s + y * c]);
+      const minX = Math.min(...transformed.map(p => p[0])), minY = Math.min(...transformed.map(p => p[1]));
+      const vertices = transformed.map(([x, y]) => [Math.round((x - minX) * 1e6), Math.round((y - minY) * 1e6)].join(','));
+      for (const order of [vertices, vertices.slice().reverse()]) {
+        for (let i = 0; i < order.length; i++) alternatives.push([...order.slice(i), ...order.slice(0, i)].join(';'));
+      }
+    }
+  }
+  return alternatives.sort()[0];
+}
+
+const square = questions.find(({ id }) => id === 'tg-square');
+const fish = questions.find(({ id }) => id === 'tg-fish');
+const boat = questions.find(({ id }) => id === 'tg-boat');
+
+function attempt(question, edit = () => {}) {
+  const poses = question.solution.map(pose => ({ ...pose }));
+  edit(poses);
+  return validatePlacement(question, poses);
+}
+
+test('there are twelve distinct silhouettes, four at each difficulty', () => {
+  assert.equal(questions.length, 12);
+  assert.equal(new Set(questions.map(q => q.id)).size, 12);
+  assert.equal(new Set(questions.map(q => outlineKey(q.outline))).size, 12);
+  assert.deepEqual(Object.fromEntries(['low', 'medium', 'high'].map(difficulty => [difficulty,
+    questions.filter(q => q.difficulty === difficulty).length])), { low: 4, medium: 4, high: 4 });
+  for (const q of questions) {
+    assert.ok(q.title && q.prompt && q.answer, q.id);
+    assert.equal(q.hints.length, 2, q.id);
+    assert.ok(q.hints.every(hint => typeof hint === 'string' && hint.trim().length > 0), q.id);
+    assert.notEqual(...q.hints);
+    assert.equal(q.guides.length, { low: 7, medium: 1, high: 0 }[q.difficulty]);
+  }
+});
+
+test('all reference solutions tile their silhouette, including concave targets', () => {
+  for (const q of questions) assert.equal(attempt(q).correct, true, q.id);
+});
+
+test('a rotated geometric tiling and swapped identical pieces need no solution data', () => {
+  const rotated = square.solution.map(({ x, y, turn, flipped }) => ({ x: 4 - y, y: x, turn: turn + 2, flipped }));
+  [rotated[0], rotated[1]] = [rotated[1], rotated[0]];
+  [rotated[3], rotated[4]] = [rotated[4], rotated[3]];
+  assert.notDeepEqual(rotated, square.solution);
+  assert.deepEqual(validatePlacement({ outline: square.outline }, rotated).correct, true);
+});
+
+test('45-degree alternate orientations also validate in a rotated frame', () => {
+  const rotation = ([x, y]) => [(x - y) * Math.SQRT1_2, (x + y) * Math.SQRT1_2];
+  const outline = square.outline.map(rotation);
+  const poses = square.solution.map(({ x, y, turn, flipped }) => {
+    const [u, v] = rotation([x, y]);
+    return { x: u, y: v, turn: turn + 1, flipped };
+  });
+  assert.equal(validatePlacement({ outline }, poses).correct, true);
+});
+
+test('overlap invalidates a placement even when every piece stays inside', () => {
+  const result = attempt(square, poses => { poses[1] = { ...poses[0] }; });
+  assert.equal(result.correct, false);
+  assert.match(result.message, /重叠/);
+});
+
+test('rejects spill outside the silhouette and into a concave notch', () => {
+  assert.match(attempt(square, poses => { poses[0].y -= 0.02; }).message, /轮廓/);
+  // Push the red large triangle towards the tail notch, remaining in the box.
+  assert.match(attempt(fish, poses => { poses[0].x += 0.2; poses[0].y += 0.2; }).message, /轮廓/);
+});
+
+test('checks the orientation of a flipped parallelogram using its actual corners', () => {
+  const pose = boat.solution[6];
+  assert.equal(pose.flipped, true);
+  assert.notDeepEqual(piecePolygon(6, pose), piecePolygon(6, { ...pose, flipped: false }));
+  assert.equal(attempt(boat, poses => { poses[6].flipped = false; }).correct, false);
+});
+
+test('partial, sparse, or non-finite input cannot pass', () => {
+  assert.equal(validatePlacement(square, square.solution.slice(1)).correct, false);
+  assert.equal(validatePlacement(square, Array(7)).correct, false);
+  assert.equal(attempt(square, poses => { poses[3].x = NaN; }).correct, false);
+});
+
+test('touch drag, transforms, reveal and remount share one game state', t => {
+  let trace, capture, resizeObserverDisconnected;
+  const ctx = {
+    setTransform() {}, beginPath() { this.points = []; }, closePath() {}, stroke() {},
+    moveTo(x, y) { this.points.push([x, y]); }, lineTo(x, y) { this.points.push([x, y]); },
+    fill() { trace.push(this.points); }, fillRect() { trace = []; },
+  };
+  class Node extends EventTarget {
+    constructor() { super(); this.style = {}; this.children = []; }
+    append(...children) { for (const child of children) child.parent = this; this.children.push(...children); }
+    add(child) { this.append(child); }
+    remove() { this.parent.children = this.parent.children.filter(child => child !== this); }
+    setAttribute() {}
+    getContext(type) { return type === '2d' ? ctx : null; }
+    getBoundingClientRect() { return { left: 17, top: 29, width: 424, height: 400 }; }
+    setPointerCapture(id) { capture = id; }
+    hasPointerCapture(id) { return capture === id; }
+    releasePointerCapture(id) { if (capture === id) capture = null; }
+  }
+  const browser = {
+    document: { createElement: () => new Node() },
+    Option: class { constructor(text, value) { Object.assign(this, { text, value }); } },
+    ResizeObserver: class { observe() {} disconnect() { resizeObserverDisconnected = true; } },
+  };
+  const saved = Object.fromEntries(Object.keys(browser).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  for (const [key, value] of Object.entries(browser)) Object.defineProperty(globalThis, key, { value, configurable: true });
+  t.after(() => {
+    for (const [key, descriptor] of Object.entries(saved)) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  });
+  const root = new Node(), results = [];
+  let reveals = 0;
+  const game = mount(root, square, { onCheck: result => results.push(result), onReveal: () => reveals++ });
+  const [, stage, toolbar] = root.children[0].children;
+  const [canvas] = stage.children;
+  const [picker, counterclockwise, clockwise, flip] = toolbar.children;
+  assert.equal(canvas.style.touchAction, 'none');
+  assert.equal(counterclockwise.disabled, true);
+  assert.equal(game.check().correct, false);
+
+  const red = trace[1]; // target fill is first, then red is first in the tray stack
+  const [[a, b], [c, d], [e, f]] = red;
+  const [unitsW, unitsH] = stage.style.aspectRatio.split(' / ').map(Number);
+  const { width, height, left, top } = canvas.getBoundingClientRect();
+  const x = left + (a + c + e) / 3 / unitsW * width;
+  const y = top + (b + d + f) / 3 / unitsH * height;
+  function touch(type, clientX, clientY) {
+    canvas.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), {
+      pointerId: 4, pointerType: 'touch', button: 0, clientX, clientY,
+    }));
+  }
+  touch('pointerdown', x, y);
+  assert.equal(capture, 4);
+  assert.equal(picker.value, '0');
+  touch('pointermove', x + 20, y - 40);
+  touch('pointerup', x + 20, y - 40);
+  assert.equal(capture, null);
+  const moved = trace.at(-1);
+  assert.notDeepEqual(moved, red);
+  clockwise.dispatchEvent(new Event('click'));
+  const rotated = trace.at(-1);
+  assert.notDeepEqual(rotated, moved);
+  flip.dispatchEvent(new Event('click'));
+  assert.notDeepEqual(trace.at(-1), rotated);
+
+  game.reveal();
+  game.reveal();
+  assert.equal(reveals, 1);
+  assert.equal(results.length, 1);
+  assert.equal(game.check().correct, true);
+  assert.equal(results.at(-1).correct, true);
+  assert.equal(picker.disabled, true);
+  game.destroy();
+  assert.equal(resizeObserverDisconnected, true);
+  assert.equal(root.children.length, 0);
+  const remounted = mount(root, square);
+  assert.equal(remounted.check().correct, false);
+  remounted.destroy();
+});

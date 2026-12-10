@@ -1,0 +1,20 @@
+{
+  "name": "puzzle-practice",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test tests/*.test.js",
+    "test:e2e": "npm run build && playwright test"
+  },
+  "dependencies": {
+    "three": "^0.181.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "vite": "^6.4.1"
+  }
+}

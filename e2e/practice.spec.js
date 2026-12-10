@@ -1,0 +1,121 @@
+import { expect, test } from '@playwright/test';
+import { questions as patterns } from '../src/patterns.js';
+
+const choose = (page, key) => page.locator('[data-category="' + key + '"]').tap();
+
+test('published subpath loads all games and all difficulty groups', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('./');
+  await expect(page.getByRole('heading', { name: '智力练习场' })).toBeVisible();
+  await expect(page.locator('#progress')).toHaveText('独立完成 0 / 36');
+  for (const key of ['tangram', 'matches', 'patterns']) {
+    await choose(page, key);
+    await expect(page.locator('.question-link')).toHaveCount(12);
+    if (key !== 'patterns') await expect(page.locator('#game canvas').first()).toBeVisible();
+    for (const level of ['low', 'medium', 'high']) {
+      await page.locator('[data-level="' + level + '"]').tap();
+      await expect(page.locator('.question-link')).toHaveCount(4);
+      await expect(page.locator('#game-title')).toHaveText(await page.locator('.question-link').first().locator('.question-name').textContent());
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('hint stages and explicit reveal do not inflate independent progress', async ({ page }) => {
+  await page.goto('./');
+  await choose(page, 'patterns');
+  await expect(page.locator('#answer-detail')).toBeHidden();
+  await page.getByRole('button', { name: '看提示' }).tap();
+  await expect(page.locator('#hint-detail li')).toHaveCount(1);
+  await page.getByRole('button', { name: '下一条提示' }).tap();
+  await expect(page.locator('#hint-detail li')).toHaveCount(2);
+  await page.getByRole('button', { name: '看答案' }).tap();
+  await expect(page.locator('#answer-detail')).toContainText(patterns[0].answer);
+  await expect(page.locator('.patterns__correct-tag:not([hidden])')).toHaveText('正确答案');
+  await page.getByRole('button', { name: '检查答案' }).tap();
+  await expect(page.locator('#progress')).toHaveText('独立完成 0 / 36');
+  await page.getByRole('button', { name: '重来', exact: true }).tap();
+  await expect(page.locator('#answer-detail')).toBeHidden();
+  await expect(page.locator('#hint-detail')).toBeHidden();
+  await page.locator('.board-foot button').tap();
+  await expect(page.locator('#game-title')).toHaveText(patterns[1].title);
+});
+
+test('touch selection lets a child retry, solve and keep progress after reload', async ({ page }) => {
+  await page.goto('./');
+  await choose(page, 'patterns');
+  const options = page.locator('.patterns__choice');
+  const index = patterns[0].choices.findIndex(option => option.label === patterns[0].answer);
+  await options.nth((index + 1) % patterns[0].choices.length).tap();
+  await page.getByRole('button', { name: '检查答案' }).tap();
+  await expect(page.locator('#feedback')).toContainText('还不对');
+  await options.nth(index).tap();
+  await page.getByRole('button', { name: '检查答案' }).tap();
+  await expect(page.locator('#feedback')).toContainText('答对了');
+  await expect(page.locator('#progress')).toHaveText('独立完成 1 / 36');
+  await page.reload();
+  await expect(page.locator('#progress')).toHaveText('独立完成 1 / 36');
+});
+
+test('matchsticks accepts a touch move that makes the equation true', async ({ page }) => {
+  await page.goto('./');
+  await choose(page, 'matches');
+  await page.locator('[data-question="mt-switch-sides"]').tap();
+  // The right-up stick of 3 can be placed in the left-up slot, turning 3 into 5.
+  await page.locator('.mt-slot[data-slot="2:b"]').tap();
+  await page.locator('.mt-slot[data-slot="2:f"]').tap();
+  await page.getByRole('button', { name: '检查答案' }).tap();
+  await expect(page.locator('#feedback')).toHaveAttribute('data-tone', 'success');
+});
+
+test('matchsticks accepts a square formed with one touch move', async ({ page }) => {
+  await page.goto('./');
+  await choose(page, 'matches');
+  await page.locator('[data-question="mt-close-a-square"]').tap();
+  await page.locator('.mt-slot[data-slot="h10"]').tap();
+  await page.locator('.mt-slot[data-slot="v10"]').tap();
+  await page.getByRole('button', { name: '检查答案' }).tap();
+  await expect(page.locator('#feedback')).toHaveAttribute('data-tone', 'success');
+});
+
+test('a landscape tablet can drag a tangram piece onto the target', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Continuous touch uses Chrome DevTools Protocol');
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto('./');
+  await choose(page, 'tangram');
+  const canvas = page.locator('.tg-canvas');
+  await canvas.evaluate(element => element.scrollIntoView({ block: 'center' }));
+  const box = await canvas.boundingBox();
+  expect(box.height).toBeLessThan(768);
+  const before = await canvas.screenshot();
+  const cdp = await context.newCDPSession(page);
+  const point = (x, y) => ({ x: Math.round(box.x + box.width * x), y: Math.round(box.y + box.height * y) });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point(.27, .69)] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point(.42, .45)] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point(.50, .22)] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(page.locator('.tg-piece-picker')).toHaveValue('0');
+  const after = await canvas.screenshot();
+  expect(after.equals(before)).toBe(false);
+});
+
+test('tangram controls rotate and flip, then reveal a correctly packed outline', async ({ page }) => {
+  await page.goto('./');
+  await choose(page, 'tangram');
+  const picker = page.getByRole('combobox', { name: '选择一块拼片' });
+  const rotate = page.getByRole('button', { name: '顺时针旋转 45°', exact: true });
+  const flip = page.getByRole('button', { name: '翻转选中的拼片' });
+  await expect(rotate).toBeDisabled();
+  await picker.selectOption('6');
+  await rotate.tap();
+  await flip.tap();
+  await expect(page.locator('.tg-status')).toContainText('平行四边形');
+  await page.getByRole('button', { name: '检查答案' }).tap();
+  await expect(page.locator('#feedback')).toHaveAttribute('data-tone', 'retry');
+  await page.getByRole('button', { name: '看答案' }).tap();
+  await page.getByRole('button', { name: '检查答案' }).tap();
+  await expect(page.locator('#feedback')).toHaveAttribute('data-tone', 'success');
+  await expect(picker).toBeDisabled();
+});
