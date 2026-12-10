@@ -119,3 +119,22 @@ test('tangram controls rotate and flip, then reveal a correctly packed outline',
   await expect(page.locator('#feedback')).toHaveAttribute('data-tone', 'success');
   await expect(picker).toBeDisabled();
 });
+
+test('tangram hint places one block at a time, without text hints or independent credit', async ({ page }) => {
+  await page.goto('./');
+  await choose(page, 'tangram');
+  const hint = page.getByRole('button', { name: '帮我拼一块' });
+  const check = page.getByRole('button', { name: '检查答案' });
+  await hint.tap();
+  await expect(page.locator('#hint-detail')).toBeHidden();
+  await expect(page.locator('#answer-detail')).toBeHidden();
+  await check.tap();
+  await expect(page.locator('#feedback')).toHaveAttribute('data-tone', 'retry');
+  for (let i = 1; i < 7; i++) await hint.tap();
+  await check.tap();
+  await expect(page.locator('#feedback')).toContainText('不计入独立完成');
+  await expect(page.locator('#progress')).toHaveText('独立完成 0 / 36');
+  await page.getByRole('button', { name: '重来', exact: true }).tap();
+  await check.tap();
+  await expect(page.locator('#feedback')).toHaveAttribute('data-tone', 'retry');
+});

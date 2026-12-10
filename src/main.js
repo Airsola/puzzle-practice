@@ -26,6 +26,7 @@ let question = selected.game.questions[0];
 let instance;
 let hintCount = 0;
 let revealed = false;
+let assisted = false;
 let visited = false;
 const idFor = (q, cat = selected) => cat.key + ':' + q.id;
 const total = categories.reduce((sum, { game }) => sum + game.questions.length, 0);
@@ -59,7 +60,7 @@ function showFeedback(message, tone = 'neutral') {
 }
 function openQuestion({ focus = false } = {}) {
   instance?.destroy(); instance = undefined;
-  hintCount = 0; revealed = false;
+  hintCount = 0; revealed = false; assisted = false;
   const q = question;
   const no = String(selected.game.questions.indexOf(q) + 1).padStart(2,'0');
   const list = filtered();
@@ -67,7 +68,7 @@ function openQuestion({ focus = false } = {}) {
   const next = list[index + 1];
   $('#board').innerHTML = '<div class="board-head"><div><p class="eyebrow">' + selected.label + ' · 第 ' + no + ' 题</p><h2 id="game-title" tabindex="-1">' + e(q.title) + '</h2></div><span class="level level-' + q.difficulty + '">' + levels[q.difficulty] + '难度</span></div>' +
     '<p class="prompt">' + e(q.prompt) + '</p><div id="game" class="game-stage"></div>' +
-    '<div class="controls"><button type="button" class="primary" data-action="check">检查答案</button><button type="button" data-action="hint">看提示</button><button type="button" data-action="reset">重来</button><button type="button" data-action="answer" aria-expanded="false" aria-controls="answer-detail">看答案</button></div>' +
+    '<div class="controls"><button type="button" class="primary" data-action="check">检查答案</button><button type="button" data-action="hint">' + (selected.key === 'tangram' ? '帮我拼一块' : '看提示') + '</button><button type="button" data-action="reset">重来</button><button type="button" data-action="answer" aria-expanded="false" aria-controls="answer-detail">看答案</button></div>' +
     '<p id="feedback" class="feedback" role="status" aria-live="polite"></p><ol id="hint-detail" class="help-detail" hidden></ol><p id="answer-detail" class="help-detail" hidden></p>' +
     '<div class="board-foot"><span>当前筛选：第 ' + (index + 1) + ' / ' + list.length + ' 题</span>' + (next ? '<button type="button" data-question="' + e(next.id) + '">下一题 →</button>' : '<span>已到本组最后一题</span>') + '</div>';
   try {
@@ -76,6 +77,7 @@ function openQuestion({ focus = false } = {}) {
     console.error(error);
     $('#game').textContent = selected.key === 'patterns' ? '题目加载失败，请点「重来」。' : '无法启动这道题的 3D 画面。请用支持 WebGL 的 Safari 或 Chrome 浏览器打开，再点「重来」。';
     $('[data-action="check"]').disabled = true;
+    if (selected.key === 'tangram') $('[data-action="hint"]').disabled = true;
   }
   if (focus) $('#game-title').focus({ preventScroll: true });
 }
@@ -83,12 +85,26 @@ function handleAction(action) {
   if (action === 'reset') { openQuestion(); $('[data-action="reset"]').focus(); showFeedback('已回到这道题的起点。'); }
   if (action === 'check' && instance) {
     const { correct, message } = instance.check();
-    showFeedback(correct && revealed ? '答案演示正确。点「重来」可以自己试一次。' : message, correct ? 'success' : 'retry');
-    if (correct && !revealed) {
+    const completion = revealed ? '答案演示正确。点「重来」可以自己试一次。'
+      : assisted ? '拼对了！这次用了拼放提示，不计入独立完成。' : message;
+    showFeedback(correct ? completion : message, correct ? 'success' : 'retry');
+    if (correct && !revealed && !assisted) {
       solved.add(idFor(question));
       try { localStorage.setItem(key, JSON.stringify([...solved])); } catch { /* private storage may be disabled */ }
       updateProgress(); drawPicker();
     }
+  }
+  if (action === 'hint' && selected.key === 'tangram') {
+    const result = instance?.hint();
+    if (!result) return;
+    if (result.placed) {
+      assisted = true;
+      const stage = $('.tg-stage');
+      if (stage.getBoundingClientRect().top < 0) stage.scrollIntoView({ block: 'start', behavior: 'instant' });
+      showFeedback(result.done ? '已经拼完整了，可以检查答案。' : result.overlap
+        ? '放好了一块；把挡住它的拼片挪开就能继续。' : '放好了一块，剩下的你来试试。');
+    } else showFeedback('已经拼完整了，可以检查答案。');
+    return;
   }
   if (action === 'hint' && hintCount < question.hints.length) {
     const detail = $('#hint-detail');
@@ -110,6 +126,7 @@ function handleAction(action) {
       $('[data-action="answer"]').textContent = '重看答案';
     }
     instance?.reveal();
+    if (selected.key === 'tangram') $('[data-action="hint"]').disabled = true;
     showFeedback('已展开答案；本次不计入独立完成。');
   }
 }

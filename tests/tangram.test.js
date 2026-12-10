@@ -94,11 +94,11 @@ test('partial, sparse, or non-finite input cannot pass', () => {
 });
 
 test('touch drag, transforms, reveal and remount share one game state', t => {
-  let trace, capture, resizeObserverDisconnected;
+  let trace, strokes, capture, resizeObserverDisconnected;
   const ctx = {
-    setTransform() {}, beginPath() { this.points = []; }, closePath() {}, stroke() {},
+    setTransform() {}, beginPath() { this.points = []; }, closePath() {}, stroke() { strokes++; },
     moveTo(x, y) { this.points.push([x, y]); }, lineTo(x, y) { this.points.push([x, y]); },
-    fill() { trace.push(this.points); }, fillRect() { trace = []; },
+    fill() { trace.push(this.points); }, fillRect() { trace = []; strokes = 0; },
   };
   class Node extends EventTarget {
     constructor() { super(); this.style = {}; this.children = []; }
@@ -135,6 +135,7 @@ test('touch drag, transforms, reveal and remount share one game state', t => {
   assert.equal(counterclockwise.disabled, true);
   assert.equal(game.check().correct, false);
 
+  assert.equal(strokes, 8, 'only the outline and seven pieces, even on low difficulty');
   const red = trace[1]; // target fill is first, then red is first in the tray stack
   const [[a, b], [c, d], [e, f]] = red;
   const [unitsW, unitsH] = stage.style.aspectRatio.split(' / ').map(Number);
@@ -147,6 +148,18 @@ test('touch drag, transforms, reveal and remount share one game state', t => {
     }));
   }
   touch('pointerdown', x, y);
+  touch('pointerup', x + 2, y + 1); // small finger jitter still counts as a tap
+  const tapped = trace.at(-1);
+  assert.notDeepEqual(tapped, red);
+  counterclockwise.dispatchEvent(new Event('click'));
+  clockwise.dispatchEvent(new Event('click'));
+  const near = (first, second) => first.forEach((point, i) => point.forEach((v, j) => {
+    assert.ok(Math.abs(v - second[i][j]) < 1e-6);
+  }));
+  near(tapped, trace.at(-1)); // tap matches the clockwise button
+  counterclockwise.dispatchEvent(new Event('click'));
+
+  touch('pointerdown', x, y);
   assert.equal(capture, 4);
   assert.equal(picker.value, '0');
   touch('pointermove', x + 20, y - 40);
@@ -154,6 +167,8 @@ test('touch drag, transforms, reveal and remount share one game state', t => {
   assert.equal(capture, null);
   const moved = trace.at(-1);
   assert.notDeepEqual(moved, red);
+  const edge = points => points[0].map((v, i) => points[1][i] - v);
+  near([edge(moved)], [edge(red)]); // dropping never also rotates the piece
   clockwise.dispatchEvent(new Event('click'));
   const rotated = trace.at(-1);
   assert.notDeepEqual(rotated, moved);

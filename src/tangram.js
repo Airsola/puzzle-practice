@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 const EPSILON = 1e-7;
 const STEP = Math.PI / 4;
-const palette = ['#ef6b63', '#4581e8', '#20a987', '#e8a526', '#a474e3', '#e86caa', '#19a7bf'];
+const palette = ['#bd5949', '#507ca4', '#548065', '#c89438', '#896591', '#c47383', '#388b91'];
 const names = ['红色大三角形', '蓝色大三角形', '绿色中三角形', '黄色小三角形', '紫色小三角形', '粉色正方形', '青色平行四边形'];
 const large = [[0, 0], [2, 2], [-2, 2]];
 const small = [[0, 0], [1, 1], [-1, 1]];
@@ -110,6 +110,15 @@ function intersectArea(subject, clip) {
   return area(polygon);
 }
 
+function triangulateOutline(outline) {
+  return THREE.ShapeUtils.triangulateShape(outline.map(p => new THREE.Vector2(...p)), [])
+    .map(indices => indices.map(i => outline[i]));
+}
+
+function fitsOutline(polygon, triangles) {
+  return area(polygon) - triangles.reduce((sum, tri) => sum + intersectArea(polygon, tri), 0) <= EPSILON;
+}
+
 export function validatePlacement(question, poses) {
   if (poses.length !== pieceShapes.length || !pieceShapes.every((_, i) => {
     const p = poses[i];
@@ -118,11 +127,9 @@ export function validatePlacement(question, poses) {
 
   const polygons = poses.map((pose, index) => piecePolygon(index, pose));
   const outline = question.outline;
-  const triangles = THREE.ShapeUtils.triangulateShape(outline.map(p => new THREE.Vector2(...p)), [])
-    .map(indices => indices.map(i => outline[i]));
+  const triangles = triangulateOutline(outline);
   for (const [i, polygon] of polygons.entries()) {
-    const coveredArea = triangles.reduce((sum, tri) => sum + intersectArea(polygon, tri), 0);
-    if (area(polygon) - coveredArea > EPSILON) {
+    if (!fitsOutline(polygon, triangles)) {
       return { correct: false, message: names[i] + '还没有完全放进轮廓内。' };
     }
     if (polygons.slice(0, i).some(other => intersectArea(polygon, other) > EPSILON)) {
@@ -172,11 +179,61 @@ function element(tag, className, styles, text) {
   return node;
 }
 
-function createView(stage, world, outline, guides) {
-  const background = '#f5f7fc', targetFill = '#dfe6f4', targetEdge = '#627492';
+// Generate the tile once; each material samples it at its own scale and offset.
+let woodGrain;
+function grainSurface() {
+  if (woodGrain) return woodGrain;
+  const size = 256;
+  const surface = document.createElement('canvas');
+  surface.width = surface.height = size;
+  const ctx = surface.getContext('2d');
+  const image = ctx.createImageData(size, size);
+  const tau = Math.PI * 2;
+  let seed = 151;
+  const noise = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296) - 0.5;
+  const fiber = Array.from({ length: size }, noise);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = x / size * tau, v = y / size * tau;
+      const bend = .15 * Math.sin(u) + .08 * Math.sin(2 * u + v);
+      const p = v + bend;
+      const grain = 228 + 7 * Math.sin(11 * p + Math.sin(3 * v)) + 4 * Math.sin(23 * p)
+        + 5 * Math.cos(4 * v - u) + 16 * fiber[Math.floor(y + bend * size / tau + size) % size] + 7 * noise();
+      const index = (y * size + x) * 4;
+      image.data[index] = grain + 9;
+      image.data[index + 1] = grain + 2;
+      image.data[index + 2] = grain - 10;
+      image.data[index + 3] = 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  woodGrain = surface;
+  return woodGrain;
+}
+
+function woodTexture(repeat, offset = 0) {
+  const map = new THREE.CanvasTexture(grainSurface());
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(...repeat);
+  map.offset.set(offset * .37, offset * .61);
+  map.anisotropy = 4;
+  return map;
+}
+
+const pieceCenters = pieceShapes.map(centroid);
+const grooveDepth = .19;
+const blockDepth = .18;
+const blockBevel = .05;
+const blockRadiusZ = blockDepth / 2 + blockBevel;
+function visualPose(index, pose, lift, seated) {
+  const [x, y] = centroid(piecePolygon(index, pose));
+  return { x, y, angle: pose.turn * STEP, tilt: pose.flipped ? Math.PI : 0, lift, sink: seated ? grooveDepth : 0 };
+}
+
+function createView(stage, world, outline) {
   const width = world.right - world.left, height = world.top - world.bottom;
-  // Passing the context avoids a thrown WebGLRenderer constructor on devices
-  // with WebGL disabled. Keep the same game playable through a 2D fallback.
+  // The top-down camera keeps pointer and puzzle coordinates exactly aligned.
   let canvas = element('canvas', 'canvas');
   let gl;
   try { gl = canvas.getContext('webgl2', { antialias: true, alpha: false }); } catch { /* fallback */ }
@@ -201,66 +258,116 @@ function createView(stage, world, outline, guides) {
     return {
       canvas,
       resize(w, h) { canvas.width = Math.round(w * dpr()); canvas.height = Math.round(h * dpr()); },
-      draw(poses, order, selected) {
+      draw(visuals, order, selected) {
         ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
-        ctx.fillStyle = background;
+        ctx.fillStyle = '#eac69b';
         ctx.fillRect(0, 0, width, height);
-        polygon(outline, targetFill, targetEdge, 0.045);
-        for (const guide of guides) polygon(guide, null, '#a3aec1', 0.038);
-        for (const i of order) polygon(piecePolygon(i, poses[i]), palette[i], i === selected ? '#162940' : '#ffffff', i === selected ? 0.072 : 0.042);
+        polygon(outline, '#c8a078', '#916640', 0.075);
+        for (const i of order) {
+          const { x, y, angle, tilt, lift, sink } = visuals[i];
+          const [cx, cy] = pieceCenters[i];
+          const cos = Math.cos(angle), sin = Math.sin(angle);
+          const points = pieceShapes[i].map(([u, v]) => {
+            u = (u - cx) * Math.cos(tilt); v -= cy;
+            return [x + u * cos - v * sin, y + u * sin + v * cos];
+          });
+          const contact = 1 - .79 * sink / grooveDepth;
+          ctx.shadowColor = '#5a341580'; ctx.shadowBlur = canvas.width * (.013 * contact + lift * .05);
+          ctx.shadowOffsetX = canvas.width * (.008 * contact + lift * .03);
+          ctx.shadowOffsetY = canvas.width * (.012 * contact + lift * .04);
+          polygon(points, palette[i], i === selected ? '#4b2814' : '#653d2466', i === selected ? 0.068 : 0.035);
+        }
+        ctx.shadowColor = 'transparent';
       },
       destroy() {},
     };
   }
 
   const renderer = new THREE.WebGLRenderer({ canvas, context: gl });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(background);
-  const camera = new THREE.OrthographicCamera(world.left, world.right, world.top, world.bottom, 0.1, 10);
-  camera.position.z = 5;
+  const camera = new THREE.OrthographicCamera(world.left, world.right, world.top, world.bottom, 0.1, 25);
+  camera.position.z = 10;
+  scene.add(new THREE.HemisphereLight('#fff5e6', '#9a765e', 1.55));
+  const light = new THREE.DirectionalLight('#fff2de', 2.35);
+  const centerX = (world.left + world.right) / 2, centerY = (world.top + world.bottom) / 2;
+  light.position.set(centerX - 3.5, centerY + 5, 10);
+  light.target.position.set(centerX, centerY, 0);
+  light.castShadow = true;
+  light.shadow.mapSize.set(1024, 1024);
+  const extent = Math.max(width, height) * .72;
+  Object.assign(light.shadow.camera, { left: -extent, right: extent, bottom: -extent, top: extent, near: 1, far: 24 });
+  light.shadow.camera.updateProjectionMatrix();
+  light.shadow.normalBias = .018;
+  light.shadow.bias = -.0003;
+  light.shadow.radius = 3;
+  scene.add(light, light.target);
+
   const resources = [];
-  function addPolygon(points, color, border, parent) {
-    const shape = new THREE.Shape(points.map(p => new THREE.Vector2(...p)));
-    const lineGeometry = new THREE.BufferGeometry().setFromPoints(points.map(([x, y]) => new THREE.Vector3(x, y, 0)));
-    const lineMaterial = new THREE.LineBasicMaterial({ color: border, depthTest: false });
-    const line = new THREE.LineLoop(lineGeometry, lineMaterial);
-    resources.push(lineGeometry, lineMaterial);
-    let mesh;
-    if (color) {
-      const meshGeometry = new THREE.ShapeGeometry(shape);
-      const meshMaterial = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, depthTest: false });
-      mesh = new THREE.Mesh(meshGeometry, meshMaterial);
-      parent.add(mesh);
-      resources.push(meshGeometry, meshMaterial);
-    }
-    parent.add(line);
-    return { mesh, line };
+  const own = resource => { resources.push(resource); return resource; };
+  const material = (color, map, roughness = .78) => own(new THREE.MeshStandardMaterial({ color, map, roughness }));
+  const wood = own(woodTexture([.18, .43]));
+  const loop = (points, Type = THREE.Shape) => new Type(points.map(p => new THREE.Vector2(...p))).closePath();
+  function surface(geometry, mat, z, parent = scene, casts = false) {
+    const mesh = new THREE.Mesh(own(geometry), mat);
+    mesh.position.z = z;
+    mesh.castShadow = casts;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
   }
-  addPolygon(outline, targetFill, targetEdge, scene).line.renderOrder = 1;
-  guides.forEach(guide => { addPolygon(guide, null, '#a3aec1', scene).line.renderOrder = 2; });
+  function line(points, color, z, parent = scene) {
+    const geom = own(new THREE.BufferGeometry().setFromPoints(points.map(([x, y]) => new THREE.Vector3(x, y, z))));
+    const object = new THREE.LineLoop(geom, own(new THREE.LineBasicMaterial({ color })));
+    parent.add(object);
+    return object;
+  }
+  const { left, right, bottom, top } = world;
+  const frame = loop([[left - 1, bottom - 1], [right + 1, bottom - 1], [right + 1, top + 1], [left - 1, top + 1]]);
+  const base = frame.clone();
+  frame.holes.push(loop(outline, THREE.Path));
+  surface(new THREE.ShapeGeometry(base), material('#b28a65', wood, .9), -grooveDepth);
+  surface(new THREE.ExtrudeGeometry(frame, { depth: grooveDepth, bevelEnabled: false }), material('#e4bd91', wood), -grooveDepth, scene, true);
+  line(outline, '#9c7451', .002);
+
   const pieces = pieceShapes.map((points, i) => {
     const group = new THREE.Group();
+    const body = new THREE.Group();
+    const [cx, cy] = pieceCenters[i];
+    body.position.set(-cx, -cy, -blockDepth / 2);
+    group.add(body);
+    group.rotation.order = 'ZYX';
     scene.add(group);
-    return { group, ...addPolygon(points, palette[i], '#ffffff', group) };
+    const grain = own(woodTexture([.28, .53], i));
+    const geometry = new THREE.ExtrudeGeometry(loop(points), {
+      depth: blockDepth, bevelEnabled: true, bevelThickness: blockBevel, bevelSize: .055, bevelOffset: -.055, bevelSegments: 4,
+    });
+    const mesh = surface(geometry, [material(palette[i], grain, .64), material('#805c3c', grain, .72)], 0, body, true);
+    // On a bevel, a small amount of tint lets the lighter bare-wood edge show through.
+    mesh.material[1].color.lerp(mesh.material[0].color, .52);
+    const mark = line(points, '#4d2d19', blockDepth + blockBevel + .008, body);
+    return { group, mark };
   });
   return {
     canvas,
     resize(w, h) { renderer.setPixelRatio(dpr()); renderer.setSize(w, h, false); },
-    draw(poses, order, selected) {
+    draw(visuals, order, selected) {
       order.forEach((id, z) => {
-        const { group, mesh, line } = pieces[id];
-        const { x, y, turn, flipped } = poses[id];
-        group.position.set(x, y, 0);
-        group.rotation.z = turn * STEP;
-        group.scale.x = flipped ? -1 : 1;
-        mesh.renderOrder = 3 + z * 2;
-        line.renderOrder = mesh.renderOrder + 1;
-        line.material.color.set(id === selected ? '#162940' : '#ffffff');
+        const { group, mark } = pieces[id];
+        const { x, y, angle, tilt, lift, sink } = visuals[id];
+        // Lift the lower edge above the tray while the block is on its side.
+        const clearance = Math.max(...pieceShapes[id].map(([u]) => Math.abs(u - pieceCenters[id][0]))) * Math.abs(Math.sin(tilt));
+        group.position.set(x, y, blockRadiusZ + .003 + z * .001 + lift - sink + clearance);
+        group.rotation.set(0, tilt, angle);
+        mark.position.z = Math.cos(tilt) < 0 ? -2 * (blockRadiusZ + .008) : 0;
+        mark.visible = id === selected;
       });
       renderer.render(scene, camera);
     },
     destroy() {
       for (const resource of resources) resource.dispose();
+      light.shadow.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
     },
@@ -269,13 +376,15 @@ function createView(stage, world, outline, guides) {
 
 const buttonStyles = {
   minHeight: '44px', padding: '0 0.8rem', borderRadius: '9px',
-  color: '#1c3150', background: '#f5f7fc', border: '1px solid #bdc9da',
+  color: '#4f3523', background: '#f7eddd', border: '1px solid #d1b796',
   font: 'inherit', fontWeight: '600', cursor: 'pointer', touchAction: 'manipulation',
 };
 
 export function mount(container, question, { onCheck, onReveal } = {}) {
   const { spawn, world } = layout(question.outline);
   const { outline } = question;
+  const outlineTriangles = triangulateOutline(outline);
+  const seatCache = new WeakMap();
   const guides = question.guides.map(index => piecePolygon(index, question.solution[index]));
   const fixedFeatures = [outline, ...guides].flatMap(verticesAndMids);
   const targetBottom = boundsOf(outline).bottom;
@@ -285,10 +394,10 @@ export function mount(container, question, { onCheck, onReveal } = {}) {
 
   const root = element('div', 'game', { width: '100%', maxWidth: '43rem', marginInline: 'auto', boxSizing: 'border-box' });
   const instruction = element('p', 'instructions', { fontSize: '0.9rem', margin: '0 0 0.55rem' },
-    '拖动下方的拼片。点选拼片后，可以旋转或翻转。' + (guides.length === 7 ? '细线标出各拼片的分界。' : guides.length ? '细线标出其中一块拼片的位置。' : ''));
+    '把拼片拖进木槽。轻点拼片可顺时针转 45°，也可用下方按钮旋转或翻面。');
   const stage = element('div', 'stage', {
     width: '100%', aspectRatio: (world.right - world.left) + ' / ' + (world.top - world.bottom),
-    border: '1px solid #c8d2e2', borderRadius: '14px', overflow: 'hidden', boxSizing: 'border-box', background: '#f5f7fc',
+    border: '1px solid #9f754e', borderRadius: '14px', overflow: 'hidden', boxSizing: 'border-box', background: '#eac69b', boxShadow: '0 3px 0 #b98d62, 0 7px 15px #59371c24',
   });
   const toolbar = element('div', 'toolbar', { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.45rem', marginTop: '0.65rem' });
   const picker = element('select', 'piece-picker', { ...buttonStyles, maxWidth: '100%' });
@@ -310,10 +419,42 @@ export function mount(container, question, { onCheck, onReveal } = {}) {
   root.append(instruction, stage, toolbar, status);
   container.append(root);
 
-  const view = createView(stage, world, outline, guides);
+  const view = createView(stage, world, outline);
   const { canvas } = view;
   const listeners = new AbortController(), signal = listeners.signal;
-  const draw = () => view.draw(poses, order, selected);
+  const canAnimate = typeof globalThis.requestAnimationFrame === 'function'
+    && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const tweens = new Map();
+  let frame;
+  const draggedLift = index => canAnimate && drag?.index === index ? .24 : 0;
+  const mix = (a, b, t) => a + (b - a) * t;
+  const nearestAngle = (from, to) => to + Math.round((from - to) / (2 * Math.PI)) * 2 * Math.PI;
+  function sample(index, now) {
+    const pose = poses[index];
+    if (!seatCache.has(pose)) seatCache.set(pose, fitsOutline(piecePolygon(index, pose), outlineTriangles));
+    const end = visualPose(index, pose, draggedLift(index), drag?.index !== index && seatCache.get(pose));
+    const tween = tweens.get(index);
+    if (!tween) return end;
+    const { from, start, duration, arc, follow } = tween;
+    const t = Math.min(1, Math.max(0, (now - start) / duration));
+    if (t === 1) { tweens.delete(index); return end; }
+    const ease = t * t * (3 - 2 * t);
+    return {
+      x: follow ? end.x : mix(from.x, end.x, ease),
+      y: follow ? end.y : mix(from.y, end.y, ease),
+      angle: mix(from.angle, nearestAngle(from.angle, end.angle), ease),
+      tilt: mix(from.tilt, nearestAngle(from.tilt, end.tilt), ease),
+      lift: mix(from.lift, end.lift, ease) + arc * Math.sin(Math.PI * t),
+      sink: mix(from.sink, end.sink, ease),
+    };
+  }
+  function draw(now = performance.now()) {
+    view.draw(poses.map((_, index) => sample(index, now)), order, selected);
+    if (tweens.size && frame === undefined) frame = requestAnimationFrame(time => { frame = undefined; draw(time); });
+  }
+  function animate(index, from, duration, arc = 0, follow = false) {
+    if (canAnimate) tweens.set(index, { from, start: performance.now(), duration, arc, follow });
+  }
   function resize() {
     const { width, height } = canvas.getBoundingClientRect();
     if (width && height) { view.resize(width, height); draw(); }
@@ -365,13 +506,15 @@ export function mount(container, question, { onCheck, onReveal } = {}) {
     return bounded(index, { ...pose, x: pose.x + dx, y: pose.y + dy });
   }
 
-  function transform(turn, shouldFlip = false) {
+  function transform(turn, shouldFlip = false, from = null) {
     if (selected === null || drag || revealed) return;
     const before = poses[selected];
     const after = { ...before, turn: (before.turn + turn + 8) % 8, flipped: shouldFlip ? !before.flipped : before.flipped };
     const [x, y] = centroid(piecePolygon(selected, before));
     const [u, v] = centroid(piecePolygon(selected, after));
+    from ??= sample(selected, performance.now());
     poses[selected] = snap(selected, { ...after, x: after.x + x - u, y: after.y + y - v });
+    animate(selected, from, shouldFlip ? 340 : 230, .12);
     draw();
   }
 
@@ -391,15 +534,17 @@ export function mount(container, question, { onCheck, onReveal } = {}) {
     });
     if (hit === undefined) { select(null); return; }
     event.preventDefault();
+    const from = sample(hit, performance.now());
+    drag = { pointer: event.pointerId, index: hit, point, screen: [event.clientX, event.clientY], pose: { ...poses[hit] }, moved: false };
+    animate(hit, from, 105, 0, true);
     select(hit);
-    drag = { pointer: event.pointerId, index: hit, point, pose: { ...poses[hit] }, moved: false };
     canvas.setPointerCapture(event.pointerId);
     canvas.style.cursor = 'grabbing';
   }, { signal });
   function updateDrag(event) {
     const [x, y] = location(event);
     const [a, b] = drag.point;
-    if (!drag.moved && Math.hypot(x - a, y - b) < 0.02) return false;
+    if (!drag.moved && Math.hypot(event.clientX - drag.screen[0], event.clientY - drag.screen[1]) < 6) return false;
     drag.moved = true;
     poses[drag.index] = bounded(drag.index, { ...drag.pose, x: drag.pose.x + x - a, y: drag.pose.y + y - b });
     return true;
@@ -412,11 +557,13 @@ export function mount(container, question, { onCheck, onReveal } = {}) {
     const dropped = event.type === 'pointerup';
     if (dropped) updateDrag(event);
     const { index, pointer, pose, moved } = drag;
+    const from = sample(index, performance.now());
     drag = null;
     if (moved) poses[index] = dropped ? snap(index, poses[index]) : pose;
     if (canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer);
     canvas.style.cursor = 'grab';
-    draw();
+    if (dropped && !moved) transform(-1, false, from);
+    else { animate(index, from, 165); draw(); }
   }
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(event, stopDrag, { signal });
   picker.addEventListener('change', () => {
@@ -444,6 +591,25 @@ export function mount(container, question, { onCheck, onReveal } = {}) {
   resize();
 
   return {
+    hint() {
+      if (drag || revealed || destroyed) return null;
+      if (validatePlacement(question, poses).correct) return { done: true };
+      const current = poses.map((pose, index) => piecePolygon(index, pose));
+      const remaining = question.solution.flatMap((pose, index) => {
+        const goal = piecePolygon(index, pose);
+        if (area(goal) - intersectArea(current[index], goal) <= EPSILON) return [];
+        const overlap = current.reduce((sum, other, i) => i === index ? sum : sum + intersectArea(goal, other), 0);
+        return [{ index, pose, overlap }];
+      }).sort((a, b) => a.overlap - b.overlap);
+      const next = remaining[0];
+      if (!next) return { done: true };
+      const { index, pose, overlap } = next;
+      const from = sample(index, performance.now());
+      poses[index] = { ...pose };
+      animate(index, from, 480, .38);
+      select(index);
+      return { placed: true, done: validatePlacement(question, poses).correct, overlap: overlap > EPSILON };
+    },
     check() {
       const result = validatePlacement(question, poses);
       onCheck?.(result);
@@ -457,13 +623,18 @@ export function mount(container, question, { onCheck, onReveal } = {}) {
       if (pointer !== undefined && canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer);
       canvas.style.cursor = 'default';
       picker.disabled = true;
+      const now = performance.now();
+      const from = poses.map((_, index) => sample(index, now));
       poses = question.solution.map(pose => ({ ...pose }));
+      poses.forEach((_, index) => animate(index, from[index], 470, .26));
       select(null);
       onReveal?.();
     },
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      tweens.clear();
       listeners.abort();
       if (drag && canvas.hasPointerCapture(drag.pointer)) canvas.releasePointerCapture(drag.pointer);
       drag = null;
