@@ -216,6 +216,9 @@ test('a landscape tablet can place a tangram piece with two taps', async ({ page
 test('independently placing the last tangram piece shows a temporary, non-blocking celebration', async ({ page, context, browserName }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  const time = Date.now();
+  await page.clock.install({ time });
+  await page.clock.pauseAt(time + 60_000);
   await page.goto('./');
   const canvas = page.locator('.tg-canvas');
   await canvas.evaluate(node => window.scrollBy(0, node.getBoundingClientRect().top - 100));
@@ -255,6 +258,7 @@ test('independently placing the last tangram piece shows a temporary, non-blocki
     await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(initialY - 30);
     await expect(celebration).toBeAttached();
   }
+  await page.clock.fastForward(3600);
   await expect(celebration).toHaveCount(0);
   await expect(page.locator('#feedback')).toContainText('已记入独立完成进度');
 });
