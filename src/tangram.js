@@ -238,7 +238,7 @@ function createView(stage, world, outline) {
   let gl;
   try { gl = canvas.getContext('webgl2', { antialias: true, alpha: false }); } catch { /* fallback */ }
   if (!gl) canvas = element('canvas', 'canvas');
-  Object.assign(canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'manipulation', cursor: 'grab' });
+  Object.assign(canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'none', cursor: 'grab' });
   canvas.setAttribute('aria-label', '七巧板拼图区');
   stage.append(canvas);
   const dpr = () => Math.min(globalThis.devicePixelRatio || 1, 2);
@@ -393,7 +393,7 @@ export function mount(container, question, { onCheck, onReveal, onSolved } = {})
 
   const root = element('div', 'game', { width: '100%', maxWidth: '43rem', marginInline: 'auto', boxSizing: 'border-box' });
   const instruction = element('p', 'instructions', { fontSize: '0.9rem', margin: '0 0 0.55rem' },
-    '触屏：先点选拼片，再拖动它或点空处放下。再点同一块可右转。鼠标可直接拖动。');
+    '按住拼片直接拖动。要滚动页面，请从木板外侧滑动。也可以先点拼片，再点空处放下。');
   const stage = element('div', 'stage', {
     position: 'relative', width: '100%', aspectRatio: (world.right - world.left) + ' / ' + (world.top - world.bottom),
     border: '1px solid #9f754e', borderRadius: '14px', overflow: 'hidden', boxSizing: 'border-box', background: '#eac69b', boxShadow: '0 3px 0 #b98d62, 0 7px 15px #59371c24',
@@ -420,13 +420,7 @@ export function mount(container, question, { onCheck, onReveal, onSolved } = {})
 
   const view = createView(stage, world, outline);
   const { canvas } = view;
-  // Touch-action is decided at pointerdown. Only the already-selected piece
-  // is a drag target; the board and all other pieces keep native panning.
-  const handle = element('div', 'drag-target', { position: 'absolute', touchAction: 'none', cursor: 'grab' });
-  handle.setAttribute('aria-hidden', 'true');
-  handle.hidden = true;
-  stage.append(handle);
-  let touchTap = null, handlePose, handleIndex;
+  let emptyTap = null;
   const listeners = new AbortController(), signal = listeners.signal;
   const canAnimate = typeof globalThis.requestAnimationFrame === 'function'
     && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -454,27 +448,7 @@ export function mount(container, question, { onCheck, onReveal, onSolved } = {})
       sink: mix(from.sink, end.sink, ease),
     };
   }
-  function updateDragTarget() {
-    handle.hidden = selected === null || revealed;
-    if (handle.hidden) return;
-    const pose = poses[selected];
-    if (handlePose === pose && handleIndex === selected) return;
-    handlePose = pose;
-    handleIndex = selected;
-    const polygon = piecePolygon(selected, pose);
-    const box = boundsOf(polygon);
-    const width = box.right - box.left, height = box.top - box.bottom;
-    const pct = value => (value * 100) + '%';
-    Object.assign(handle.style, {
-      left: pct((box.left - world.left) / (world.right - world.left)),
-      top: pct((world.top - box.top) / (world.top - world.bottom)),
-      width: pct(width / (world.right - world.left)),
-      height: pct(height / (world.top - world.bottom)),
-      clipPath: 'polygon(' + polygon.map(([x, y]) => pct((x - box.left) / width) + ' ' + pct((box.top - y) / height)).join(', ') + ')',
-    });
-  }
   function draw(now = performance.now()) {
-    updateDragTarget();
     view.draw(poses.map((_, index) => sample(index, now)), order, selected);
     if (tweens.size && frame === undefined) frame = requestAnimationFrame(time => { frame = undefined; draw(time); });
   }
@@ -572,51 +546,43 @@ export function mount(container, question, { onCheck, onReveal, onSolved } = {})
   }
   function beginDrag(event) {
     if (drag || revealed || event.button !== 0) return;
-    const onHandle = event.currentTarget === handle;
-    if (event.pointerType === 'touch') {
-      if (!event.isPrimary) { touchTap = null; return; }
-      if (!onHandle) {
-        touchTap = { id: event.pointerId, x: event.clientX, y: event.clientY };
-        return;
-      }
-    }
+    const touch = event.pointerType === 'touch';
+    if (touch && !event.isPrimary) return;
     const point = location(event);
-    const hit = onHandle ? selected ?? undefined : hitAt(point);
-    if (hit === undefined) { select(null); return; }
+    const hit = hitAt(point);
+    if (hit === undefined) {
+      if (touch && selected !== null) emptyTap = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      else select(null);
+      return;
+    }
     event.preventDefault();
     const from = sample(hit, performance.now());
-    drag = { pointer: event.pointerId, index: hit, point, screen: [event.clientX, event.clientY], pose: { ...poses[hit] }, moved: false };
+    drag = { pointer: event.pointerId, index: hit, point, screen: [event.clientX, event.clientY], pose: { ...poses[hit] }, moved: false, rotateOnTap: !touch || selected === hit };
     animate(hit, from, 105, 0, true);
     select(hit);
     canvas.setPointerCapture(event.pointerId);
     canvas.style.cursor = 'grabbing';
   }
   canvas.addEventListener('pointerdown', beginDrag, { signal });
-  handle.addEventListener('pointerdown', beginDrag, { signal });
   function movedTooFar(event, start) {
     return Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 8;
   }
-  function finishTap(event) {
-    if (touchTap?.id !== event.pointerId) return;
-    const tap = touchTap;
-    touchTap = null;
-    if (event.type !== 'pointerup' || revealed || movedTooFar(event, tap)) return;
+  function finishEmptyTap(event) {
+    if (emptyTap?.id !== event.pointerId) return;
+    const tap = emptyTap;
+    emptyTap = null;
+    if (event.type !== 'pointerup' || selected === null || revealed || movedTooFar(event, tap)) return;
     const point = location(event);
-    const hit = hitAt(point);
-    if (hit !== undefined) {
-      if (selected === hit) transform(-1);
-      else select(hit);
-    } else if (selected !== null) {
-      const index = selected;
-      const before = poses[index];
-      const [x, y] = centroid(piecePolygon(index, before));
-      const from = sample(index, performance.now());
-      poses[index] = snap(index, bounded(index, { ...before, x: before.x + point[0] - x, y: before.y + point[1] - y }));
-      animate(index, from, 200, .14);
-      select(null);
-      checkAfterMove();
-    }
+    const index = selected;
+    const before = poses[index];
+    const [x, y] = centroid(piecePolygon(index, before));
+    const from = sample(index, performance.now());
+    poses[index] = snap(index, bounded(index, { ...before, x: before.x + point[0] - x, y: before.y + point[1] - y }));
+    animate(index, from, 200, .14);
+    select(null);
+    checkAfterMove();
   }
+
   function updateDrag(event) {
     const [x, y] = location(event);
     const [a, b] = drag.point;
@@ -626,21 +592,21 @@ export function mount(container, question, { onCheck, onReveal, onSolved } = {})
     return true;
   }
   canvas.addEventListener('pointermove', event => {
-    if (touchTap?.id === event.pointerId && movedTooFar(event, touchTap)) touchTap = null;
+    if (emptyTap?.id === event.pointerId && movedTooFar(event, emptyTap)) emptyTap = null;
     if (drag?.pointer === event.pointerId && updateDrag(event)) draw();
   }, { signal });
   function stopDrag(event) {
-    finishTap(event);
+    finishEmptyTap(event);
     if (drag?.pointer !== event.pointerId) return;
     const dropped = event.type === 'pointerup';
     if (dropped) updateDrag(event);
-    const { index, pointer, pose, moved } = drag;
+    const { index, pointer, pose, moved, rotateOnTap } = drag;
     const from = sample(index, performance.now());
     drag = null;
     if (moved) poses[index] = dropped ? snap(index, poses[index]) : pose;
     if (canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer);
     canvas.style.cursor = 'grab';
-    if (dropped && !moved) transform(-1, false, from);
+    if (dropped && !moved && rotateOnTap) transform(-1, false, from);
     else {
       animate(index, from, 165);
       draw();

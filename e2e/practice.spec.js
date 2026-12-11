@@ -132,7 +132,7 @@ test('top question picker stays reachable and reload returns to the top', async 
   await expect(build).toHaveAttribute('datetime', builtAt);
 });
 
-test('the page scrolls immediately after loading and swipes starting on a piece still scroll', async ({ page, context, browserName }) => {
+test('the page scrolls outside the board immediately after loading and switching categories', async ({ page, context, browserName }) => {
   test.skip(browserName !== 'chromium', 'Continuous touch uses Chrome DevTools Protocol');
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -146,7 +146,7 @@ test('the page scrolls immediately after loading and swipes starting on a piece 
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   }
   expect(await page.evaluate(() => scrollY)).toBe(0);
-  await swipe(510, 550);
+  await swipe(12, 550);
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(30);
   for (const key of ['matches', 'patterns', 'tangram']) {
     await page.reload();
@@ -157,24 +157,10 @@ test('the page scrolls immediately after loading and swipes starting on a piece 
     await swipe(Math.round(tab.x + tab.width / 2), Math.round(tab.y + tab.height * .8));
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(30);
   }
-  // Reset prior gesture momentum, then swipe toward the top so the assertion
-  // does not depend on how much space remains below the board.
-  await page.reload();
-  const canvas = page.locator('.tg-canvas');
-  await canvas.evaluate(node => window.scrollBy(0, node.getBoundingClientRect().top - 100));
-  const box = await canvas.boundingBox();
-  // This is the same red piece center exercised by the touch placement test.
-  const x = Math.round(box.x + box.width * .27);
-  const y = Math.round(box.y + box.height * .69);
-  const initial = await page.evaluate(() => scrollY);
-  expect(initial).toBeGreaterThan(100);
-  await swipe(x, y, 1);
-  await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(initial - 30);
-  await expect(page.locator('.tg-piece-picker')).toHaveValue('');
   await expect(page.getByRole('combobox', { name: '快速选题' })).toBeInViewport();
 });
 
-test('a selected piece can be dragged without moving the page, and blank wood still scrolls', async ({ page, context, browserName }) => {
+test('dragging a piece directly only moves the piece; swiping beside the board scrolls', async ({ page, context, browserName }) => {
   test.skip(browserName !== 'chromium', 'Continuous touch uses Chrome DevTools Protocol');
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -184,12 +170,8 @@ test('a selected piece can be dragged without moving the page, and blank wood st
   const box = await canvas.boundingBox();
   const point = (x, y) => ({ x: Math.round(box.x + box.width * x), y: Math.round(box.y + box.height * y) });
   const start = point(.27, .69);
-  const target = page.locator('.tg-drag-target');
-  await expect(target).toBeHidden();
-  await page.touchscreen.tap(start.x, start.y);
-  await expect(page.locator('.tg-piece-picker')).toHaveValue('0');
-  await expect(target).toBeVisible();
-  const from = await target.boundingBox();
+  const picker = page.locator('.tg-piece-picker');
+  await expect(picker).toHaveValue('');
   const initial = await page.evaluate(() => scrollY);
   const cdp = await context.newCDPSession(page);
   async function drag(points) {
@@ -198,12 +180,15 @@ test('a selected piece can be dragged without moving the page, and blank wood st
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   }
   await drag([start, point(.33, .57), point(.42, .40), point(.50, .22)]);
-  expect((await target.boundingBox()).y).toBeLessThan(from.y - 60);
   expect(await page.evaluate(() => scrollY)).toBe(initial);
-  const blank = point(.08, .65);
-  await drag([blank, ...[30, 85, 155, 210].map(dy => ({ x: blank.x, y: blank.y + dy }))]);
+  await expect(picker).toHaveValue('0');
+  await picker.evaluate(node => { node.value = ''; node.dispatchEvent(new Event('change')); });
+  const destination = point(.50, .22);
+  await page.touchscreen.tap(destination.x, destination.y);
+  await expect(picker).toHaveValue('0');
+  const gutter = { x: 12, y: point(0, .50).y };
+  await drag([gutter, ...[30, 85, 155, 210].map(dy => ({ x: gutter.x, y: gutter.y + dy }))]);
   await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(initial - 30);
-  await expect(page.locator('.tg-piece-picker')).toHaveValue('0');
 });
 
 test('a landscape tablet can place a tangram piece with two taps', async ({ page }) => {
