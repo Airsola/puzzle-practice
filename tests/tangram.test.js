@@ -185,7 +185,35 @@ test('touch drag, transforms, reveal and remount share one game state', t => {
   game.destroy();
   assert.equal(resizeObserverDisconnected, true);
   assert.equal(root.children.length, 0);
-  const remounted = mount(root, square);
+  const auto = [];
+  const remounted = mount(root, square, { onSolved: result => auto.push(result) });
+  const [, practiceStage, practiceToolbar] = root.children[0].children;
+  const [practiceCanvas] = practiceStage.children;
+  const [practicePicker, turnLeft, , turnOver] = practiceToolbar.children;
+  const center = points => [0, 1].map(i => points.reduce((sum, p) => sum + p[i], 0) / points.length);
+  const place = (type, x, y) => practiceCanvas.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), {
+    pointerId: 5, pointerType: 'touch', button: 0, clientX: left + x / unitsW * width, clientY: top + y / unitsH * height,
+  }));
+  const startingTurns = [1, 7, 0, 0, 4, 1, 3];
   assert.equal(remounted.check().correct, false);
+  for (const [i, goal] of square.solution.entries()) {
+    practicePicker.value = String(i);
+    practicePicker.dispatchEvent(new Event('change'));
+    for (let n = (goal.turn - startingTurns[i] + 8) % 8; n > 0; n--) turnLeft.dispatchEvent(new Event('click'));
+    if (goal.flipped) turnOver.dispatchEvent(new Event('click'));
+    const [x, y] = center(trace.at(-1));
+    const [u, v] = center(piecePolygon(i, goal));
+    place('pointerdown', x, y);
+    place('pointermove', u + 3.3, 4.5 - v);
+    assert.equal(auto.length, 0, 'no success until the last piece is released');
+    place('pointerup', u + 3.3, 4.5 - v);
+  }
+  assert.equal(auto.length, 1);
+  assert.equal(auto[0].correct, true);
   remounted.destroy();
+  const demo = mount(root, square, { onSolved: result => auto.push(result) });
+  for (let i = 0; i < 7; i++) demo.hint();
+  demo.reveal();
+  assert.equal(auto.length, 1, 'neither assisted placements nor reveal emits manual success');
+  demo.destroy();
 });

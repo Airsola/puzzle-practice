@@ -27,10 +27,14 @@ let instance;
 let hintCount = 0;
 let revealed = false;
 let assisted = false;
+let celebrated = false;
+let celebrationTimer;
 let visited = false;
 const idFor = (q, cat = selected) => cat.key + ':' + q.id;
 const total = categories.reduce((sum, { game }) => sum + game.questions.length, 0);
-const completed = () => categories.reduce((sum, cat) => sum + cat.game.questions.filter(q => solved.has(idFor(q, cat))).length, 0);
+const completedIn = cat => cat.game.questions.filter(q => solved.has(idFor(q, cat))).length;
+const completed = () => categories.reduce((sum, cat) => sum + completedIn(cat), 0);
+const doneLabel = '<span class="done"><span aria-hidden="true">✓</span> 已完成</span>';
 const filtered = () => selected.game.questions.filter(q => difficulty === 'all' || q.difficulty === difficulty);
 const $ = selector => root.querySelector(selector);
 const escapeHTML = value => String(value).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
@@ -39,6 +43,7 @@ const e = escapeHTML;
 root.innerHTML =   '<header class="top"><div class="wrap top-inner"><a class="brand" href="./" aria-label="小小解题家首页"><span class="brand-mark" aria-hidden="true">✦</span>小小解题家</a><span class="progress" id="progress"></span></div></header>' +
   '<main class="wrap" id="main"><section class="hero"><div><p class="eyebrow">动手 · 观察 · 推理</p><h1>智力练习场<span aria-hidden="true">✦</span></h1><p class="hero-copy">今天，想解哪一种谜题？</p></div><div class="hero-stamp" aria-hidden="true"><span>✧</span><b>动脑<br>时间</b><span>★</span></div></section>' +
   '<nav class="categories" aria-label="选择游戏"></nav><section class="practice" id="practice" aria-labelledby="game-title"><aside class="picker"></aside><article class="board" id="board"></article></section></main>' +
+  '<div class="celebration-toast" id="celebration" hidden></div>' +
   '<footer class="wrap footer"><span>小小解题家 · 公开练习题库</span><span>不限时 · 进度仅保存在当前浏览器</span></footer>';
 
 function updateProgress() { $('#progress').textContent = '独立完成 ' + completed() + ' / ' + total; }
@@ -46,11 +51,11 @@ function drawCategories() {
   $('.categories').innerHTML = categories.map(cat =>     '<button type="button" class="category ' + cat.theme + '" data-category="' + cat.key + '" aria-pressed="' + (cat === selected) + '"><span class="cat-tag">' + cat.tag + '</span><span class="cat-label">' + cat.label + '</span><span class="cat-copy">' + cat.copy + '</span><span class="cat-art" aria-hidden="true">' + art[cat.key] + '</span></button>').join('');
 }
 function drawPicker() {
-  $('.picker').innerHTML = '<h2>选题练习</h2><div class="filters" role="group" aria-label="难度筛选">' + Object.entries({ all:'全部', ...levels }).map(([key,label]) =>     '<button type="button" data-level="' + key + '" aria-pressed="' + (key === difficulty) + '">' + label + '</button>').join('') + '</div><div class="question-list" aria-label="题目列表">' + filtered().map(q => {
+  $('.picker').innerHTML = '<div class="picker-head"><h2>选题练习</h2><span class="category-progress">已完成 ' + completedIn(selected) + ' / ' + selected.game.questions.length + '</span></div><div class="filters" role="group" aria-label="难度筛选">' + Object.entries({ all:'全部', ...levels }).map(([key,label]) =>     '<button type="button" data-level="' + key + '" aria-pressed="' + (key === difficulty) + '">' + label + '</button>').join('') + '</div><div class="question-list" aria-label="题目列表">' + filtered().map(q => {
       const no = String(selected.game.questions.indexOf(q) + 1).padStart(2,'0');
       const current = q === question ? ' aria-current="true"' : '';
       const done = solved.has(idFor(q));
-      return '<button type="button" class="question-link" data-question="' + e(q.id) + '"' + current + '><span class="question-no">' + no + '</span><span class="question-name">' + e(q.title) + '</span><span class="level level-' + q.difficulty + '">' + levels[q.difficulty] + '</span>' + (done ? '<span class="done" aria-label="已独立完成">✓</span>' : '') + '</button>';
+      return '<button type="button" class="question-link" data-question="' + e(q.id) + '"' + current + '><span class="question-no">' + no + '</span><span class="question-name">' + e(q.title) + '</span><span class="level level-' + q.difficulty + '">' + levels[q.difficulty] + '</span>' + (done ? doneLabel : '') + '</button>';
     }).join('') + '</div>';
 }
 function showFeedback(message, tone = 'neutral') {
@@ -58,21 +63,48 @@ function showFeedback(message, tone = 'neutral') {
   el.textContent = message;
   el.dataset.tone = tone;
 }
+function dismissCelebration() {
+  clearTimeout(celebrationTimer);
+  $('#celebration').hidden = true;
+}
+function celebrate(message, alreadySolved) {
+  const detail = alreadySolved ? '这道题之前已记录。' : '已记入独立完成进度';
+  showFeedback(message + ' ' + detail, 'success');
+  const toast = $('#celebration');
+  const colors = ['#ffcc62', '#eb7990', '#79d9aa', '#ab98ed', '#62cbe0'];
+  const confetti = Array.from({ length: 30 }, (_, i) => {
+    const angle = i * 2.39996;
+    const radius = 82 + (i % 7) * 28;
+    const x = Math.round(Math.cos(angle) * radius);
+    const y = Math.round(Math.sin(angle) * radius * .7);
+    return '<i style="--x:' + x + 'px;--y:' + y + 'px;--fall:' + (y + 155) + 'px;--spin:' + (190 + i * 37) + 'deg;--color:' + colors[i % colors.length] + ';--delay:' + (i % 5) * 26 + 'ms"></i>';
+  }).join('');
+  toast.innerHTML = '<div class="celebration-confetti" aria-hidden="true">' + confetti + '</div>' +
+    '<div class="celebration-card"><span class="success-medal" aria-hidden="true">★</span>' +
+    '<strong>恭喜，解题成功！</strong><span class="celebration-detail">' + detail + '</span>' +
+    '<button type="button" class="celebration-close" aria-label="关闭庆祝提示">×</button></div>';
+  $('.celebration-close').addEventListener('click', dismissCelebration);
+  toast.hidden = false;
+  celebrationTimer = setTimeout(dismissCelebration, 5000);
+}
 function openQuestion({ focus = false } = {}) {
+  dismissCelebration();
   instance?.destroy(); instance = undefined;
-  hintCount = 0; revealed = false; assisted = false;
+  hintCount = 0; revealed = false; assisted = false; celebrated = false;
   const q = question;
   const no = String(selected.game.questions.indexOf(q) + 1).padStart(2,'0');
   const list = filtered();
   const index = list.indexOf(q);
   const next = list[index + 1];
-  $('#board').innerHTML = '<div class="board-head"><div><p class="eyebrow">' + selected.label + ' · 第 ' + no + ' 题</p><h2 id="game-title" tabindex="-1">' + e(q.title) + '</h2></div><span class="level level-' + q.difficulty + '">' + levels[q.difficulty] + '难度</span></div>' +
+  $('#board').innerHTML = '<div class="board-head"><div><p class="eyebrow">' + selected.label + ' · 第 ' + no + ' 题</p><h2 id="game-title" tabindex="-1">' + e(q.title) + '</h2></div><div class="board-badges"><span class="level level-' + q.difficulty + '">' + levels[q.difficulty] + '难度</span><span class="board-done"' + (solved.has(idFor(q)) ? '' : ' hidden') + '>' + doneLabel + '</span></div></div>' +
     '<p class="prompt">' + e(q.prompt) + '</p><div id="game" class="game-stage"></div>' +
     '<div class="controls"><button type="button" class="primary" data-action="check">检查答案</button><button type="button" data-action="hint">' + (selected.key === 'tangram' ? '帮我拼一块' : '看提示') + '</button><button type="button" data-action="reset">重来</button><button type="button" data-action="answer" aria-expanded="false" aria-controls="answer-detail">看答案</button></div>' +
-    '<p id="feedback" class="feedback" role="status" aria-live="polite"></p><ol id="hint-detail" class="help-detail" hidden></ol><p id="answer-detail" class="help-detail" hidden></p>' +
+    '<div id="feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true"></div><ol id="hint-detail" class="help-detail" hidden></ol><p id="answer-detail" class="help-detail" hidden></p>' +
     '<div class="board-foot"><span>当前筛选：第 ' + (index + 1) + ' / ' + list.length + ' 题</span>' + (next ? '<button type="button" data-question="' + e(next.id) + '">下一题 →</button>' : '<span>已到本组最后一题</span>') + '</div>';
   try {
-    instance = selected.game.mount($('#game'), q, {});
+    instance = selected.game.mount($('#game'), q, { onSolved: result => {
+      if (!revealed && !celebrated) reportCheck(result);
+    } });
   } catch (error) {
     console.error(error);
     $('#game').textContent = selected.key === 'patterns' ? '题目加载失败，请点「重来」。' : '无法启动这道题的 3D 画面。请用支持 WebGL 的 Safari 或 Chrome 浏览器打开，再点「重来」。';
@@ -81,19 +113,28 @@ function openQuestion({ focus = false } = {}) {
   }
   if (focus) $('#game-title').focus({ preventScroll: true });
 }
-function handleAction(action) {
-  if (action === 'reset') { openQuestion(); $('[data-action="reset"]').focus(); showFeedback('已回到这道题的起点。'); }
-  if (action === 'check' && instance) {
-    const { correct, message } = instance.check();
-    const completion = revealed ? '答案演示正确。点「重来」可以自己试一次。'
-      : assisted ? '拼对了！这次用了拼放提示，不计入独立完成。' : message;
-    showFeedback(correct ? completion : message, correct ? 'success' : 'retry');
-    if (correct && !revealed && !assisted) {
-      solved.add(idFor(question));
-      try { localStorage.setItem(key, JSON.stringify([...solved])); } catch { /* private storage may be disabled */ }
+function reportCheck({ correct, message }) {
+  if (!correct) showFeedback(message, 'retry');
+  else if (revealed) showFeedback('这是答案演示，不计入完成。点「重来」可以自己试一次。');
+  else if (assisted) showFeedback('拼对了！这次用了拼放提示，不计入独立完成。', 'success');
+  else {
+    const id = idFor(question);
+    const alreadySolved = solved.has(id);
+    if (!alreadySolved) {
+      solved.add(id);
+      try { localStorage.setItem(key, JSON.stringify([...solved])); } catch { /* progress still works this session */ }
+      $('.board-done').hidden = false;
       updateProgress(); drawPicker();
     }
+    if (!celebrated) {
+      celebrated = true;
+      celebrate(message, alreadySolved);
+    } else showFeedback(message, 'success');
   }
+}
+function handleAction(action) {
+  if (action === 'reset') { openQuestion(); $('[data-action="reset"]').focus(); showFeedback('已回到这道题的起点。'); }
+  if (action === 'check' && instance) reportCheck(instance.check());
   if (action === 'hint' && selected.key === 'tangram') {
     const result = instance?.hint();
     if (!result) return;

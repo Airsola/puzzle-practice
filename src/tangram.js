@@ -380,7 +380,7 @@ const buttonStyles = {
   font: 'inherit', fontWeight: '600', cursor: 'pointer', touchAction: 'manipulation',
 };
 
-export function mount(container, question, { onCheck, onReveal } = {}) {
+export function mount(container, question, { onCheck, onReveal, onSolved } = {}) {
   const { spawn, world } = layout(question.outline);
   const { outline } = question;
   const outlineTriangles = triangulateOutline(outline);
@@ -394,7 +394,7 @@ export function mount(container, question, { onCheck, onReveal } = {}) {
 
   const root = element('div', 'game', { width: '100%', maxWidth: '43rem', marginInline: 'auto', boxSizing: 'border-box' });
   const instruction = element('p', 'instructions', { fontSize: '0.9rem', margin: '0 0 0.55rem' },
-    '把拼片拖进木槽。轻点拼片可顺时针转 45°，也可用下方按钮旋转或翻面。');
+    '把拼片拖进木槽，拼好后会自动检查。轻点拼片可顺时针转 45°，也可用下方按钮旋转或翻面。');
   const stage = element('div', 'stage', {
     width: '100%', aspectRatio: (world.right - world.left) + ' / ' + (world.top - world.bottom),
     border: '1px solid #9f754e', borderRadius: '14px', overflow: 'hidden', boxSizing: 'border-box', background: '#eac69b', boxShadow: '0 3px 0 #b98d62, 0 7px 15px #59371c24',
@@ -506,6 +506,12 @@ export function mount(container, question, { onCheck, onReveal } = {}) {
     return bounded(index, { ...pose, x: pose.x + dx, y: pose.y + dy });
   }
 
+  function checkAfterMove() {
+    if (!onSolved || revealed || destroyed) return;
+    const result = validatePlacement(question, poses);
+    if (result.correct) onSolved(result);
+  }
+
   function transform(turn, shouldFlip = false, from = null) {
     if (selected === null || drag || revealed) return;
     const before = poses[selected];
@@ -516,6 +522,7 @@ export function mount(container, question, { onCheck, onReveal } = {}) {
     poses[selected] = snap(selected, { ...after, x: after.x + x - u, y: after.y + y - v });
     animate(selected, from, shouldFlip ? 340 : 230, .12);
     draw();
+    checkAfterMove();
   }
 
   function location(event) {
@@ -563,7 +570,11 @@ export function mount(container, question, { onCheck, onReveal } = {}) {
     if (canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer);
     canvas.style.cursor = 'grab';
     if (dropped && !moved) transform(-1, false, from);
-    else { animate(index, from, 165); draw(); }
+    else {
+      animate(index, from, 165);
+      draw();
+      if (dropped) checkAfterMove();
+    }
   }
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(event, stopDrag, { signal });
   picker.addEventListener('change', () => {
@@ -586,6 +597,7 @@ export function mount(container, question, { onCheck, onReveal } = {}) {
     if (selected === null || drag || revealed || !event.key.startsWith('Arrow')) return;
     // Shift allows fine adjustments without attracting the piece back to a snap point.
     if (!event.shiftKey) { poses[selected] = snap(selected, poses[selected]); draw(); }
+    checkAfterMove();
   }, { signal });
   select(null);
   resize();

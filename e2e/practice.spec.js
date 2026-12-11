@@ -36,6 +36,8 @@ test('hint stages and explicit reveal do not inflate independent progress', asyn
   await expect(page.locator('.patterns__correct-tag:not([hidden])')).toHaveText('正确答案');
   await page.getByRole('button', { name: '检查答案' }).tap();
   await expect(page.locator('#progress')).toHaveText('独立完成 0 / 36');
+  await expect(page.locator('.board-done')).toBeHidden();
+  await expect(page.locator('#celebration')).toBeHidden();
   await page.getByRole('button', { name: '重来', exact: true }).tap();
   await expect(page.locator('#answer-detail')).toBeHidden();
   await expect(page.locator('#hint-detail')).toBeHidden();
@@ -53,10 +55,23 @@ test('touch selection lets a child retry, solve and keep progress after reload',
   await expect(page.locator('#feedback')).toContainText('还不对');
   await options.nth(index).tap();
   await page.getByRole('button', { name: '检查答案' }).tap();
-  await expect(page.locator('#feedback')).toContainText('答对了');
+  const toast = page.locator('#celebration');
+  await expect(toast).toBeVisible();
+  await expect(toast).toContainText('恭喜，解题成功！');
+  await expect(toast.locator('.celebration-confetti i')).toHaveCount(30);
+  await page.getByRole('button', { name: '关闭庆祝提示' }).tap();
+  await expect(toast).toBeHidden();
+  await expect(page.locator('.board-done')).toBeVisible();
+  await expect(page.locator('.question-link[aria-current="true"] .done')).toHaveText('✓ 已完成');
+  await expect(page.locator('.category-progress')).toHaveText('已完成 1 / 12');
+  await page.getByRole('button', { name: '检查答案' }).tap();
   await expect(page.locator('#progress')).toHaveText('独立完成 1 / 36');
   await page.reload();
   await expect(page.locator('#progress')).toHaveText('独立完成 1 / 36');
+  await choose(page, 'patterns');
+  await expect(page.locator('.board-done')).toBeVisible();
+  await expect(page.locator('.category-progress')).toHaveText('已完成 1 / 12');
+  await expect(page.locator('#celebration')).toBeHidden();
 });
 
 test('matchsticks accepts a touch move that makes the equation true', async ({ page }) => {
@@ -83,13 +98,14 @@ test('matchsticks accepts a square formed with one touch move', async ({ page })
 test('a landscape tablet can drag a tangram piece onto the target', async ({ page, context, browserName }) => {
   test.skip(browserName !== 'chromium', 'Continuous touch uses Chrome DevTools Protocol');
   await page.setViewportSize({ width: 1024, height: 768 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('./');
   await choose(page, 'tangram');
   const canvas = page.locator('.tg-canvas');
-  await canvas.evaluate(element => element.scrollIntoView({ block: 'center' }));
+  await canvas.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const before = await canvas.screenshot();
   const box = await canvas.boundingBox();
   expect(box.height).toBeLessThan(768);
-  const before = await canvas.screenshot();
   const cdp = await context.newCDPSession(page);
   const point = (x, y) => ({ x: Math.round(box.x + box.width * x), y: Math.round(box.y + box.height * y) });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point(.27, .69)] });
@@ -116,7 +132,8 @@ test('tangram controls rotate and flip, then reveal a correctly packed outline',
   await expect(page.locator('#feedback')).toHaveAttribute('data-tone', 'retry');
   await page.getByRole('button', { name: '看答案' }).tap();
   await page.getByRole('button', { name: '检查答案' }).tap();
-  await expect(page.locator('#feedback')).toHaveAttribute('data-tone', 'success');
+  await expect(page.locator('#feedback')).toContainText('答案演示');
+  await expect(page.locator('#celebration')).toBeHidden();
   await expect(picker).toBeDisabled();
 });
 
