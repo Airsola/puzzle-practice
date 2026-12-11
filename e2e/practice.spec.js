@@ -23,6 +23,20 @@ test('published subpath loads all games and all difficulty groups', async ({ pag
   expect(errors).toEqual([]);
 });
 
+test('switching categories updates in place without moving the viewport or replacing the tapped button', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto('./');
+  const choices = page.locator('.categories button');
+  const original = await choices.elementHandles();
+  for (const key of ['matches', 'patterns', 'tangram']) {
+    await choose(page, key);
+    await expect(page.locator('[data-category="' + key + '"]')).toHaveAttribute('aria-pressed', 'true');
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    expect(await page.locator('#game-title').evaluate(el => el === document.activeElement)).toBe(false);
+    for (const button of original) expect(await button.evaluate(el => el.isConnected)).toBe(true);
+  }
+});
+
 test('hint stages and explicit reveal do not inflate independent progress', async ({ page }) => {
   await page.goto('./');
   await choose(page, 'patterns');
@@ -134,6 +148,13 @@ test('the page scrolls immediately after loading and swipes starting on a piece 
   expect(await page.evaluate(() => scrollY)).toBe(0);
   await swipeUp(510, 550);
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(30);
+  for (const key of ['matches', 'patterns', 'tangram']) {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await choose(page, key);
+    const tab = await page.locator('[data-category="' + key + '"]').boundingBox();
+    await swipeUp(Math.round(tab.x + tab.width / 2), Math.round(tab.y + tab.height * .8));
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(30);
+  }
   const canvas = page.locator('.tg-canvas');
   await canvas.evaluate(node => window.scrollBy(0, node.getBoundingClientRect().top - 100));
   const box = await canvas.boundingBox();

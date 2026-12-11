@@ -28,7 +28,6 @@ let hintCount = 0;
 let revealed = false;
 let assisted = false;
 let successReported = false;
-let visited = false;
 const idFor = (q, cat = selected) => cat.key + ':' + q.id;
 const total = categories.reduce((sum, { game }) => sum + game.questions.length, 0);
 const completedIn = cat => cat.game.questions.filter(q => solved.has(idFor(q, cat))).length;
@@ -52,6 +51,11 @@ root.innerHTML =   '<header class="top"><div class="wrap top-inner"><a class="br
 function updateProgress() { $('#progress').textContent = '独立完成 ' + completed() + ' / ' + total; }
 function drawCategories() {
   $('.categories').innerHTML = categories.map(cat =>     '<button type="button" class="category ' + cat.theme + '" data-category="' + cat.key + '" aria-pressed="' + (cat === selected) + '"><span class="cat-tag">' + cat.tag + '</span><span class="cat-label">' + cat.label + '</span><span class="cat-copy">' + cat.copy + '</span><span class="cat-art" aria-hidden="true">' + art[cat.key] + '</span></button>').join('');
+}
+function updateCategorySelection() {
+  for (const button of root.querySelectorAll('[data-category]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.category === selected.key));
+  }
 }
 function updateQuickPicker() {
   const select = $('#quick-question');
@@ -170,8 +174,7 @@ function goToQuestion(cat, next) {
   if (cat !== selected || !filtered().includes(next)) difficulty = 'all';
   selected = cat;
   question = next;
-  visited = true;
-  drawCategories(); drawPicker(); openQuestion({ focus: true }); scrollBoard();
+  updateCategorySelection(); drawPicker(); openQuestion({ focus: true }); scrollBoard();
 }
 $('#quick-question').addEventListener('change', event => {
   const value = event.currentTarget.value;
@@ -189,11 +192,11 @@ root.addEventListener('click', event => {
     goToQuestion(selected, list[list.indexOf(question) + Number(data.step)]);
   } else if (data.category !== undefined) {
     const cat = categories.find(cat => cat.key === data.category);
-    if (selected !== cat) {
-      selected = cat; difficulty = 'all'; question = filtered()[0];
-      drawCategories(); drawPicker(); openQuestion({ focus: true });
-    } else if (!visited) $('#game-title').focus({ preventScroll: true });
-    visited = true; scrollBoard();
+    if (selected === cat) return;
+    selected = cat; difficulty = 'all'; question = filtered()[0];
+    // Keep the tapped control and the viewport stable. On touch devices the
+    // next gesture must not compete with focus-driven or scripted scrolling.
+    updateCategorySelection(); drawPicker(); openQuestion();
   } else if (data.level !== undefined) {
     if (difficulty === data.level) return;
     difficulty = data.level;
