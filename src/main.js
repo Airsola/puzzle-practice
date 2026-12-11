@@ -82,6 +82,18 @@ function showFeedback(message, tone = 'neutral') {
   el.textContent = message;
   el.dataset.tone = tone;
 }
+function celebrateTangram() {
+  const stage = $('.tg-stage');
+  if (!stage) return;
+  const celebration = document.createElement('div');
+  celebration.id = 'celebration';
+  celebration.className = 'tangram-celebration';
+  celebration.setAttribute('aria-hidden', 'true'); // The persistent feedback region already announces success.
+  celebration.innerHTML = '<div class="celebration-card"><span class="celebration-stars"><span>✦</span><span>✧</span></span>' +
+    '<span class="celebration-medal">✓</span><strong>拼图成功！</strong><span class="celebration-caption">七块拼片，全部就位</span></div>';
+  stage.append(celebration);
+  setTimeout(() => celebration.remove(), 3600);
+}
 function openQuestion({ focus = false } = {}) {
   instance?.destroy(); instance = undefined;
   hintCount = 0; revealed = false; assisted = false; successReported = false;
@@ -124,6 +136,7 @@ function reportCheck({ correct, message }) {
       successReported = true;
       const detail = alreadySolved ? '这道题之前已记录。' : '已记入独立完成进度。';
       showFeedback(message + ' ' + detail, 'success');
+      if (selected.key === 'tangram') celebrateTangram();
     } else showFeedback(message, 'success');
   }
 }

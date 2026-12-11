@@ -213,6 +213,52 @@ test('a landscape tablet can place a tangram piece with two taps', async ({ page
   expect(after.equals(before)).toBe(false);
 });
 
+test('independently placing the last tangram piece shows a temporary, non-blocking celebration', async ({ page, context, browserName }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('./');
+  const canvas = page.locator('.tg-canvas');
+  await canvas.evaluate(node => window.scrollBy(0, node.getBoundingClientRect().top - 100));
+  const initialY = await page.evaluate(() => scrollY);
+  const box = await canvas.boundingBox();
+  // Square solution: target centroids plus left turns from the starting poses.
+  const goals = [[2,2/3,3], [2/3,2,3], [10/3,10/3,2,true], [1,11/3,0],
+    [8/3,2,2], [2,3,7], [7/2,3/2,7]];
+  const [unitsW, unitsH] = await canvas.evaluate(node => node.parentElement.style.aspectRatio.split('/').map(Number));
+  const picker = page.locator('.tg-piece-picker');
+  const celebration = page.locator('#celebration');
+  for (const [i, [x, y, turns, flip]] of goals.entries()) {
+    await picker.evaluate((control, { i, turns, flip }) => {
+      control.value = String(i);
+      control.dispatchEvent(new Event('change'));
+      const toolbar = control.parentElement;
+      for (let n = 0; n < turns; n++) toolbar.querySelector('.tg-rotate-ccw').click();
+      if (flip) toolbar.querySelector('.tg-flip').click();
+    }, { i, turns, flip });
+    await page.touchscreen.tap(Math.round(box.x + (x + 3.3) / unitsW * box.width), Math.round(box.y + (4.5 - y) / unitsH * box.height));
+    if (i < 6) await expect(celebration).toHaveCount(0);
+  }
+  await expect(celebration).toHaveText(/拼图成功！/);
+  await expect(page.locator('#progress')).toHaveText('独立完成 1 / 36');
+  expect(await page.evaluate(() => scrollY)).toBe(initialY);
+  expect(await celebration.locator('strong').evaluate(node => {
+    const box = node.getBoundingClientRect();
+    return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.matches('.tg-canvas');
+  })).toBe(true);
+  if (browserName === 'chromium') {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 12, y: 385 }] });
+    for (const dy of [32, 84, 150]) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 12, y: 385 + dy }] });
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(initialY - 30);
+    await expect(celebration).toBeAttached();
+  }
+  await expect(celebration).toHaveCount(0);
+  await expect(page.locator('#feedback')).toContainText('已记入独立完成进度');
+});
+
 test('tangram controls rotate and flip, then reveal a correctly packed outline', async ({ page }) => {
   await page.goto('./');
   await choose(page, 'tangram');
@@ -247,6 +293,7 @@ test('tangram hint places one block at a time, without text hints or independent
   await check.tap();
   await expect(page.locator('#feedback')).toContainText('不计入独立完成');
   await expect(page.locator('#progress')).toHaveText('独立完成 0 / 36');
+  await expect(page.locator('#celebration')).toHaveCount(0);
   await page.getByRole('button', { name: '重来', exact: true }).tap();
   await check.tap();
   await expect(page.locator('#feedback')).toHaveAttribute('data-tone', 'retry');
