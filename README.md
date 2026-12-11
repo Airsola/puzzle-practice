@@ -1,6 +1,6 @@
 # 小小解题家 · 智力练习场
 
-为小学 1～3 年级设计的公开平板练习题库。七巧板与巧移火柴棒使用 Three.js；找规律使用网页图形和触控选项。不需要登录，不限时，42 道原创或经典题型改编题目按低、中、高分组。
+为小学 1～3 年级设计的公开平板练习题库。七巧板与巧移火柴棒使用 Three.js；找规律使用网页图形和触控选项。不需要登录，不限时，56 道原创或经典题型改编题目按低、中、高分组。
 
 ## 本地验证
 
@@ -27,9 +27,13 @@ PW_WEBKIT=1 npm run test:e2e
 
 ## 七巧板题库与补题
 
-七巧板共 18 题，每档 6 题。所有题开局只显示目标外轮廓，不画拼缝。部分旧题仍保留不可见的吸附点；新增题都使用相同的基础吸附机制，不增加参考拼位吸附点。新增题难度按外轮廓的起手线索、拼片之间的配合和试错成本粗分，尚未经学生试玩校准。判题按七块拼片是否完整覆盖目标、互不重叠且不越界，不要求照参考拼法摆放。参考拼法用于提示与展示答案。
+七巧板共 32 题，低、中、高分别为 9、11、12 题。所有题开局只显示目标外轮廓，不画拼缝。部分旧题仍保留不可见的吸附点；新增题都使用相同的基础吸附机制，不增加参考拼位吸附点。新增题难度按外轮廓的起手线索、拼片之间的配合和试错成本粗分，尚未经学生试玩校准。判题按七块拼片是否完整覆盖目标、互不重叠且不越界，不要求照参考拼法摆放。参考拼法用于提示与展示答案。
 
-新增轮廓的出处与改编方式：
+**教材方向**：如果「西教版」指西师大版，[出版社的修订教材消息](https://xdcbs.swu.edu.cn/info/1013/4665.htm)称「西南大学版」。一年级下册《有趣的拼图》提供了从认识拼片到拼简单图案的教学思路；未确认出版社有授权公开、可整套转载的剪影题库，本站不转载教材插图或教辅题文。可继续核对史密森尼馆藏的公版《七巧新谱》（[卷一](https://archive.org/details/qiqiaoxinpu1chun)、[卷二](https://archive.org/details/qiqiaoxinpu2chun)），只将能与七块参考拼法对齐并验算的图形入库。
+
+轮廓来源与改编方式：
+- **经典 13 种凸形**：全库已覆盖[王、熊 1942 年论文](https://homepages.gac.edu/~jsiehler/306090/Bibliography/02-wang-hsiung-theorem-on-the-tangram.pdf)证明的 13 种凸构型（旋转、镜像不重复算题）。新增等腰梯形、长底直角梯形、斜切五边形、平顶六边形的参考拼法，转录自 Philam12 的 [13convexesTangram 图](https://commons.wikimedia.org/wiki/File:13convexesTangram.png)，[转录数据](src/tangram-convex-classics.js)以 [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) 提供，不使用原图素材。
+- **本次另补十道象形题**：从 Jeremy English 的 [XScreenSaver 七巧板数据](https://github.com/Zygo/xscreensaver/blob/77c721d7a9d926cb1035a69a42a671dfe16494d8/hacks/glx/tangram.c#L171)选取展翅鹤、鹈鹕、跳跃者、农舍、散步者、旋转陀螺、立耳小狗、驼鹿头像、斜向箭头、古剑。转为本项目比例与朝向，收紧原始坐标缝隙并重新验算，中文提示为本项目编写。逐题出处和上游完整许可保留在[象形题数据](src/tangram-figurative-classics.js)（Copyright © 2005–2014 Jeremy English）；没有复制其游戏画面或实现。
 - **升空火箭、冲刺跑者**：参照[六安市教体局发布的三年级校赛报道](https://jyj.luan.gov.cn/zwzx/xxzx/5423002.html)中的火箭、人物题材，自行重建轮廓；报道未提供原题纸，本站也不复刻其限时规则。
 - **五边形小房子**：参照[第十九届香港小学数学创意解难比赛决赛](https://www.edb.gov.hk/attachment/tc/curriculum-development/major-level-of-edu/gifted/resources_and_support/competitions/local/CPS2025_Final_Pri_Q.pdf)的开放式凸多边形任务，把其中「用七块拼一个凸五边形」改成填指定剪影，采用[经典凸七巧板图示](https://commons.wikimedia.org/wiki/File:13convexesTangram.png)中的房形。
 - **翘尾猫、长耳兔、昂首天鹅**：小学[七巧板活动](https://www.yijun.gov.cn/resources/site/154/html/ztzl/xjykjtyj/xydt/xx/202304/805920.html)和经典剪影图卡（[猫与兔](https://etc.usf.edu/clipart/64700/64736/64736_animals2_s.htm)、[天鹅等鸟类](https://etc.usf.edu/clipart/64700/64737/64737_birds_s.htm)）里的常见题材，轮廓和拼法由本项目重建，不标作赛题。

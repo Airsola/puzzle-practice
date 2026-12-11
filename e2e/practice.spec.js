@@ -40,6 +40,19 @@ test('a new pentagonal house opens from the quick picker and has a playable refe
   await expect(page.locator('#progress')).toHaveText(`独立完成 0 / ${total}`);
 });
 
+test('new convex and figurative silhouettes are playable from the quick picker', async ({ page }) => {
+  await page.goto('./');
+  for (const [id, title] of [['isosceles-trapezoid', '等腰梯形'], ['crane', '展翅鹤'], ['dog', '立耳小狗']]) {
+    await page.locator('#quick-question').selectOption('tangram:tg-' + id);
+    await expect(page.locator('#game-title')).toHaveText(title);
+    await expect(page.locator('.tg-canvas')).toBeVisible();
+    await page.getByRole('button', { name: '看答案' }).tap();
+    await page.getByRole('button', { name: '检查答案' }).tap();
+    await expect(page.locator('#feedback')).toContainText('答案演示');
+  }
+  await expect(page.locator('#progress')).toHaveText(`独立完成 0 / ${total}`);
+});
+
 test('switching categories updates in place without moving the viewport or replacing the tapped button', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto('./');

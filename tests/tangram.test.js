@@ -5,6 +5,13 @@ import { mount, piecePolygon, questions, validatePlacement } from '../src/tangra
 // Compare silhouettes after translation, rotation, or reflection, ignoring
 // which boundary vertex was listed first.
 function outlineKey(outline) {
+  // Discard extra vertices on straight edges so snapping/authoring grids
+  // cannot make a rotated or mirrored duplicate look like a new puzzle.
+  outline = outline.filter(([x, y], i, points) => {
+    const [a, b] = points[(i + points.length - 1) % points.length];
+    const [c, d] = points[(i + 1) % points.length];
+    return Math.abs((x - a) * (d - y) - (y - b) * (c - x)) > 1e-7;
+  });
   const alternatives = [];
   for (const direction of [-1, 1]) {
     for (let turn = 0; turn < 8; turn++) {
@@ -31,10 +38,19 @@ function attempt(question, edit = () => {}) {
   return validatePlacement(question, poses);
 }
 
-test('the tangram bank retains the original twelve and adds distinct silhouettes across difficulties', () => {
-  assert.ok(questions.length > 12);
-  assert.equal(new Set(questions.map(q => q.id)).size, questions.length);
-  assert.equal(new Set(questions.map(q => outlineKey(q.outline))).size, questions.length);
+test('tangram expansions retain existing progress IDs and add distinct silhouettes', () => {
+  const byId = new Set(questions.map(q => q.id));
+  assert.equal(byId.size, questions.length);
+  for (const key of ['square', 'triangle', 'rectangle', 'trapezoid', 'parallelogram', 'hexagon',
+    'bevel', 'bar', 'boat', 'fish', 'hourglass', 'sign', 'pentagon-house', 'rocket', 'cat', 'rabbit', 'swan', 'runner']) {
+    assert.ok(byId.has('tg-' + key), key);
+  }
+  const seen = new Map();
+  for (const q of questions) {
+    const key = outlineKey(q.outline);
+    assert.ok(!seen.has(key), q.id + ' duplicates ' + seen.get(key));
+    seen.set(key, q.id);
+  }
   for (const difficulty of ['low', 'medium', 'high']) {
     assert.ok(questions.filter(q => q.difficulty === difficulty).length >= 4);
   }
@@ -46,6 +62,18 @@ test('the tangram bank retains the original twelve and adds distinct silhouettes
     assert.notEqual(...q.hints);
     assert.ok(q.guides.every(i => Number.isInteger(i) && i >= 0 && i < 7));
   }
+});
+
+test('the bank contains all 13 distinct classical convex tangrams', () => {
+  const convex = questions.filter(({ outline }) => {
+    const turns = outline.map(([x, y], i) => {
+      const [a, b] = outline[(i + 1) % outline.length];
+      const [c, d] = outline[(i + 2) % outline.length];
+      return (a - x) * (d - b) - (b - y) * (c - a);
+    });
+    return turns.every(turn => turn >= -1e-7) || turns.every(turn => turn <= 1e-7);
+  });
+  assert.equal(convex.length, 13, convex.map(q => q.id).join(', '));
 });
 
 test('all reference solutions tile their silhouette, including concave targets', () => {

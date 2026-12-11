@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { convexClassics } from './tangram-convex-classics.js';
+import { figurativeClassics } from './tangram-figurative-classics.js';
 
 const EPSILON = 1e-7;
 const STEP = Math.PI / 4;
@@ -90,7 +92,7 @@ const bank = [
     '粉色拼头，黄、绿拼右臂，红色拼上身；蓝色斜向下接腿，紫色补脚边，青色向左伸出另一条腿。'],
 ];
 
-export const questions = bank.map(([key, title, difficulty, outline, placement, guides, first, second, answer]) => ({
+export const questions = [...bank, ...convexClassics, ...figurativeClassics].map(([key, title, difficulty, outline, placement, guides, first, second, answer]) => ({
   id: 'tg-' + key, title, difficulty,
   prompt: '用全部七块拼片填满「' + title + '」的轮廓。拼片不能重叠，也不能超出边界。',
   hints: [first, second], answer, outline, guides,
