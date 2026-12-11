@@ -2,7 +2,8 @@ import * as THREE from 'three';
 
 const EPSILON = 1e-7;
 const STEP = Math.PI / 4;
-const palette = ['#bd5949', '#507ca4', '#548065', '#c89438', '#896591', '#c47383', '#388b91'];
+// Solid macaron colors shared by the 3D pieces and the 2D fallback.
+const palette = ['#ff8c78', '#83b9fb', '#a3d98f', '#ffdc79', '#c4a5ed', '#ffafd0', '#77d9d9'];
 const names = ['红色大三角形', '蓝色大三角形', '绿色中三角形', '黄色小三角形', '紫色小三角形', '粉色正方形', '青色平行四边形'];
 const large = [[0, 0], [2, 2], [-2, 2]];
 const small = [[0, 0], [1, 1], [-1, 1]];
@@ -211,12 +212,11 @@ function grainSurface() {
   return woodGrain;
 }
 
-function woodTexture(repeat, offset = 0) {
+function woodTexture(repeat) {
   const map = new THREE.CanvasTexture(grainSurface());
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.repeat.set(...repeat);
-  map.offset.set(offset * .37, offset * .61);
   map.anisotropy = 4;
   return map;
 }
@@ -238,7 +238,7 @@ function createView(stage, world, outline) {
   let gl;
   try { gl = canvas.getContext('webgl2', { antialias: true, alpha: false }); } catch { /* fallback */ }
   if (!gl) canvas = element('canvas', 'canvas');
-  Object.assign(canvas.style, { width: '100%', height: '100%', display: 'block', touchAction: 'none', cursor: 'grab' });
+  Object.assign(canvas.style, { width: '100%', height: '100%', display: 'block', touchAction: 'pan-y pinch-zoom', cursor: 'grab' });
   canvas.setAttribute('aria-label', '七巧板拼图区');
   stage.append(canvas);
   const dpr = () => Math.min(globalThis.devicePixelRatio || 1, 2);
@@ -339,13 +339,12 @@ function createView(stage, world, outline) {
     group.add(body);
     group.rotation.order = 'ZYX';
     scene.add(group);
-    const grain = own(woodTexture([.28, .53], i));
     const geometry = new THREE.ExtrudeGeometry(loop(points), {
       depth: blockDepth, bevelEnabled: true, bevelThickness: blockBevel, bevelSize: .055, bevelOffset: -.055, bevelSegments: 4,
     });
-    const mesh = surface(geometry, [material(palette[i], grain, .64), material('#805c3c', grain, .72)], 0, body, true);
-    // On a bevel, a small amount of tint lets the lighter bare-wood edge show through.
-    mesh.material[1].color.lerp(mesh.material[0].color, .52);
+    const face = material(palette[i], null, .78);
+    const edge = material(face.color.clone().multiplyScalar(.72), null, .82);
+    surface(geometry, [face, edge], 0, body, true);
     const mark = line(points, '#4d2d19', blockDepth + blockBevel + .008, body);
     return { group, mark };
   });
@@ -396,7 +395,7 @@ export function mount(container, question, { onCheck, onReveal, onSolved } = {})
   const instruction = element('p', 'instructions', { fontSize: '0.9rem', margin: '0 0 0.55rem' },
     '把拼片拖进木槽，拼好后会自动检查。轻点拼片可顺时针转 45°，也可用下方按钮旋转或翻面。');
   const stage = element('div', 'stage', {
-    width: '100%', aspectRatio: (world.right - world.left) + ' / ' + (world.top - world.bottom),
+    position: 'relative', width: '100%', aspectRatio: (world.right - world.left) + ' / ' + (world.top - world.bottom),
     border: '1px solid #9f754e', borderRadius: '14px', overflow: 'hidden', boxSizing: 'border-box', background: '#eac69b', boxShadow: '0 3px 0 #b98d62, 0 7px 15px #59371c24',
   });
   const toolbar = element('div', 'toolbar', { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.45rem', marginTop: '0.65rem' });
@@ -421,6 +420,14 @@ export function mount(container, question, { onCheck, onReveal, onSolved } = {})
 
   const view = createView(stage, world, outline);
   const { canvas } = view;
+  // The browser resolves touch-action before pointerdown. Only the wooden
+  // pieces block native panning; the surrounding board remains scrollable.
+  const hitTargets = poses.map(() => element('div', 'hit-target', {
+    position: 'absolute', inset: '0', touchAction: 'none', cursor: 'grab',
+  }));
+  const hitPoses = [];
+  for (const target of hitTargets) target.setAttribute('aria-hidden', 'true');
+  stage.append(...hitTargets);
   const listeners = new AbortController(), signal = listeners.signal;
   const canAnimate = typeof globalThis.requestAnimationFrame === 'function'
     && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -449,6 +456,17 @@ export function mount(container, question, { onCheck, onReveal, onSolved } = {})
     };
   }
   function draw(now = performance.now()) {
+    order.forEach((index, layer) => {
+      const target = hitTargets[index];
+      target.style.zIndex = String(layer + 1);
+      target.style.pointerEvents = revealed ? 'none' : 'auto';
+      if (hitPoses[index] !== poses[index]) {
+        hitPoses[index] = poses[index];
+        target.style.clipPath = 'polygon(' + piecePolygon(index, poses[index]).map(([x, y]) =>
+          ((x - world.left) / (world.right - world.left) * 100) + '% ' +
+          ((world.top - y) / (world.top - world.bottom) * 100) + '%').join(',') + ')';
+      }
+    });
     view.draw(poses.map((_, index) => sample(index, now)), order, selected);
     if (tweens.size && frame === undefined) frame = requestAnimationFrame(time => { frame = undefined; draw(time); });
   }
@@ -532,7 +550,7 @@ export function mount(container, question, { onCheck, onReveal, onSolved } = {})
   }
 
   canvas.tabIndex = 0;
-  canvas.addEventListener('pointerdown', event => {
+  function beginDrag(event) {
     if (drag || revealed || event.button !== 0) return;
     const point = location(event);
     const hit = order.slice().reverse().find(index => {
@@ -547,7 +565,8 @@ export function mount(container, question, { onCheck, onReveal, onSolved } = {})
     select(hit);
     canvas.setPointerCapture(event.pointerId);
     canvas.style.cursor = 'grabbing';
-  }, { signal });
+  }
+  stage.addEventListener('pointerdown', beginDrag, { signal });
   function updateDrag(event) {
     const [x, y] = location(event);
     const [a, b] = drag.point;

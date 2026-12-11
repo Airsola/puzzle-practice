@@ -41,10 +41,11 @@
   background: transparent;
   box-shadow: none;
   cursor: pointer;
-  touch-action: none;
+  touch-action: pan-y pinch-zoom;
   -webkit-tap-highlight-color: transparent;
 }
 
+.mt-slot[data-state='filled'], .mt-slot[data-state='selected'] { touch-action: none; }
 .mt-slot[data-state='filled'] { cursor: grab; }
 .mt-slot[data-state='selected'] {
   background: rgb(36 102 160 / 15%);

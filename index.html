@@ -6,6 +6,13 @@
     <meta name="theme-color" content="#f7f4ea" />
     <meta name="description" content="适合小学低年级的公开互动题库：七巧板、火柴棒与找规律。" />
     <title>小小解题家 · 智力练习场</title>
+    <script>
+      if (performance.getEntriesByType('navigation')[0]?.type === 'reload') {
+        history.scrollRestoration = 'manual';
+        if (location.hash === '#main') history.replaceState(history.state, '', location.pathname + location.search);
+        addEventListener('pageshow', () => scrollTo(0, 0), { once: true });
+      }
+    </script>
     <script type="module" src="/src/main.js"></script>
   </head>
   <body>

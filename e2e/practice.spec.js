@@ -95,6 +95,48 @@ test('matchsticks accepts a square formed with one touch move', async ({ page })
   await expect(page.locator('#feedback')).toHaveAttribute('data-tone', 'success');
 });
 
+test('top question picker stays reachable and reload returns to the top', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('./');
+  const quick = page.getByRole('combobox', { name: '快速选题' });
+  await expect(quick.locator('option')).toHaveCount(36);
+  await page.locator('footer').scrollIntoViewIfNeeded();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+  await expect(quick).toBeInViewport();
+  await quick.selectOption('tangram:tg-square');
+  await expect(page.locator('#game-title')).toHaveText('正方形');
+  await page.locator('[data-step="1"]').tap();
+  await expect(quick).not.toHaveValue('tangram:tg-square');
+  await page.locator('[data-step="-1"]').tap();
+  await expect(quick).toHaveValue('tangram:tg-square');
+  await expect.poll(() => page.evaluate(() => document.querySelector('#game-title').getBoundingClientRect().top - document.querySelector('.top').getBoundingClientRect().bottom)).toBeGreaterThan(0);
+  await page.evaluate(() => history.replaceState(history.state, '', '#main'));
+  await page.locator('footer').scrollIntoViewIfNeeded();
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+});
+
+test('swiping empty wood scrolls the page without picking up a piece', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Continuous touch uses Chrome DevTools Protocol');
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('./');
+  await choose(page, 'tangram');
+  const box = await page.locator('.tg-canvas').boundingBox();
+  const x = Math.round(box.x + box.width * .08);
+  const y = Math.round(box.y + box.height * .65);
+  const initial = await page.evaluate(() => scrollY);
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  for (const dy of [30, 85, 155, 210]) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - dy }] });
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(initial + 30);
+  await expect(page.locator('.tg-piece-picker')).toHaveValue('');
+  await expect(page.getByRole('combobox', { name: '快速选题' })).toBeInViewport();
+});
+
 test('a landscape tablet can drag a tangram piece onto the target', async ({ page, context, browserName }) => {
   test.skip(browserName !== 'chromium', 'Continuous touch uses Chrome DevTools Protocol');
   await page.setViewportSize({ width: 1024, height: 768 });

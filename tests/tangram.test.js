@@ -131,7 +131,12 @@ test('touch drag, transforms, reveal and remount share one game state', t => {
   const [, stage, toolbar] = root.children[0].children;
   const [canvas] = stage.children;
   const [picker, counterclockwise, clockwise, flip] = toolbar.children;
-  assert.equal(canvas.style.touchAction, 'none');
+  assert.equal(canvas.style.touchAction, 'pan-y pinch-zoom');
+  assert.equal(stage.children.length, 8);
+  for (const target of stage.children.slice(1)) {
+    assert.equal(target.style.touchAction, 'none');
+    assert.ok(target.style.clipPath.startsWith('polygon('));
+  }
   assert.equal(counterclockwise.disabled, true);
   assert.equal(game.check().correct, false);
 
@@ -143,7 +148,7 @@ test('touch drag, transforms, reveal and remount share one game state', t => {
   const x = left + (a + c + e) / 3 / unitsW * width;
   const y = top + (b + d + f) / 3 / unitsH * height;
   function touch(type, clientX, clientY) {
-    canvas.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), {
+    (type === 'pointerdown' ? stage : canvas).dispatchEvent(Object.assign(new Event(type, { cancelable: true }), {
       pointerId: 4, pointerType: 'touch', button: 0, clientX, clientY,
     }));
   }
@@ -191,7 +196,7 @@ test('touch drag, transforms, reveal and remount share one game state', t => {
   const [practiceCanvas] = practiceStage.children;
   const [practicePicker, turnLeft, , turnOver] = practiceToolbar.children;
   const center = points => [0, 1].map(i => points.reduce((sum, p) => sum + p[i], 0) / points.length);
-  const place = (type, x, y) => practiceCanvas.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), {
+  const place = (type, x, y) => (type === 'pointerdown' ? practiceStage : practiceCanvas).dispatchEvent(Object.assign(new Event(type, { cancelable: true }), {
     pointerId: 5, pointerType: 'touch', button: 0, clientX: left + x / unitsW * width, clientY: top + y / unitsH * height,
   }));
   const startingTurns = [1, 7, 0, 0, 4, 1, 3];

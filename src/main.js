@@ -40,7 +40,7 @@ const $ = selector => root.querySelector(selector);
 const escapeHTML = value => String(value).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
 const e = escapeHTML;
 
-root.innerHTML =   '<header class="top"><div class="wrap top-inner"><a class="brand" href="./" aria-label="小小解题家首页"><span class="brand-mark" aria-hidden="true">✦</span>小小解题家</a><span class="progress" id="progress"></span></div></header>' +
+root.innerHTML =   '<header class="top"><div class="wrap top-inner"><a class="brand" href="./" aria-label="小小解题家首页"><span class="brand-mark" aria-hidden="true">✦</span>小小解题家</a><span class="progress" id="progress"></span><nav class="quick-picker" aria-label="快速切换题目"><button type="button" data-step="-1" aria-label="上一题">‹</button><select id="quick-question" aria-label="快速选题"></select><button type="button" data-step="1" aria-label="下一题">›</button></nav></div></header>' +
   '<main class="wrap" id="main"><section class="hero"><div><p class="eyebrow">动手 · 观察 · 推理</p><h1>智力练习场<span aria-hidden="true">✦</span></h1><p class="hero-copy">今天，想解哪一种谜题？</p></div><div class="hero-stamp" aria-hidden="true"><span>✧</span><b>动脑<br>时间</b><span>★</span></div></section>' +
   '<nav class="categories" aria-label="选择游戏"></nav><section class="practice" id="practice" aria-labelledby="game-title"><aside class="picker"></aside><article class="board" id="board"></article></section></main>' +
   '<div class="celebration-toast" id="celebration" hidden></div>' +
@@ -50,7 +50,19 @@ function updateProgress() { $('#progress').textContent = '独立完成 ' + compl
 function drawCategories() {
   $('.categories').innerHTML = categories.map(cat =>     '<button type="button" class="category ' + cat.theme + '" data-category="' + cat.key + '" aria-pressed="' + (cat === selected) + '"><span class="cat-tag">' + cat.tag + '</span><span class="cat-label">' + cat.label + '</span><span class="cat-copy">' + cat.copy + '</span><span class="cat-art" aria-hidden="true">' + art[cat.key] + '</span></button>').join('');
 }
+function updateQuickPicker() {
+  const select = $('#quick-question');
+  select.innerHTML = categories.map(cat => '<optgroup label="' + cat.label + '">' +
+    cat.game.questions.map((q, i) => '<option value="' + e(idFor(q, cat)) + '">' +
+      (solved.has(idFor(q, cat)) ? '✓ ' : '') + cat.label + ' · ' + (i + 1) + '. ' + e(q.title) + '</option>').join('') + '</optgroup>').join('');
+  select.value = idFor(question);
+  const list = filtered();
+  const index = list.indexOf(question);
+  $('[data-step="-1"]').disabled = index <= 0;
+  $('[data-step="1"]').disabled = index >= list.length - 1;
+}
 function drawPicker() {
+  updateQuickPicker();
   $('.picker').innerHTML = '<div class="picker-head"><h2>选题练习</h2><span class="category-progress">已完成 ' + completedIn(selected) + ' / ' + selected.game.questions.length + '</span></div><div class="filters" role="group" aria-label="难度筛选">' + Object.entries({ all:'全部', ...levels }).map(([key,label]) =>     '<button type="button" data-level="' + key + '" aria-pressed="' + (key === difficulty) + '">' + label + '</button>').join('') + '</div><div class="question-list" aria-label="题目列表">' + filtered().map(q => {
       const no = String(selected.game.questions.indexOf(q) + 1).padStart(2,'0');
       const current = q === question ? ' aria-current="true"' : '';
@@ -174,11 +186,29 @@ function handleAction(action) {
 function scrollBoard() {
   $('#board').scrollIntoView({ block:'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
 }
+function goToQuestion(cat, next) {
+  if (!next || (cat === selected && next === question)) return;
+  if (cat !== selected || !filtered().includes(next)) difficulty = 'all';
+  selected = cat;
+  question = next;
+  visited = true;
+  drawCategories(); drawPicker(); openQuestion({ focus: true }); scrollBoard();
+}
+$('#quick-question').addEventListener('change', event => {
+  const value = event.currentTarget.value;
+  for (const cat of categories) {
+    const next = cat.game.questions.find(q => idFor(q, cat) === value);
+    if (next) { goToQuestion(cat, next); break; }
+  }
+});
 root.addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button || !root.contains(button)) return;
   const data = button.dataset;
-  if (data.category !== undefined) {
+  if (data.step !== undefined) {
+    const list = filtered();
+    goToQuestion(selected, list[list.indexOf(question) + Number(data.step)]);
+  } else if (data.category !== undefined) {
     const cat = categories.find(cat => cat.key === data.category);
     if (selected !== cat) {
       selected = cat; difficulty = 'all'; question = filtered()[0];
@@ -201,8 +231,7 @@ root.addEventListener('click', event => {
     $(      '[data-level="' + difficulty + '"]'    ).focus();
   } else if (data.question !== undefined) {
     const next = filtered().find(q => String(q.id) === data.question);
-    if (!next || next === question) return;
-    question = next; drawPicker(); openQuestion({ focus:true }); scrollBoard();
+    goToQuestion(selected, next);
   } else if (data.action !== undefined) handleAction(data.action);
 });
 updateProgress(); drawCategories(); drawPicker(); openQuestion();
