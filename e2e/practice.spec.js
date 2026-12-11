@@ -28,6 +28,24 @@ test('published subpath loads all games and all difficulty groups', async ({ pag
   expect(errors).toEqual([]);
 });
 
+test('tangram filters reflect silhouette clues and keep progress after reclassification', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('puzzle-practice-solved-v1', JSON.stringify(['tangram:tg-square'])));
+  await page.goto('./');
+  const link = id => page.locator('[data-question="tg-' + id + '"]');
+
+  await page.locator('[data-level="low"]').tap();
+  await expect(link('rocket')).toBeVisible();
+  await expect(link('dog')).toBeVisible();
+  await expect(link('square')).toHaveCount(0);
+
+  await page.locator('[data-level="high"]').tap();
+  await link('square').tap();
+  await expect(page.locator('#game-title')).toHaveText('正方形');
+  await expect(page.locator('.board-badges .level')).toHaveText('高难度');
+  await expect(page.locator('.board-done')).toBeVisible();
+  await expect(page.locator('#progress')).toHaveText(`独立完成 1 / ${total}`);
+});
+
 test('a new pentagonal house opens from the quick picker and has a playable reference', async ({ page }) => {
   await page.goto('./');
   await page.locator('#quick-question').selectOption('tangram:tg-pentagon-house');

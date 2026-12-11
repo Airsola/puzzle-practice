@@ -5,7 +5,7 @@ import * as matches from '../src/matches.js';
 import * as patterns from '../src/patterns.js';
 
 for (const [category, game] of Object.entries({ tangram, matches, patterns })) {
-  const expectedCounts = category === 'tangram' ? { low: 9, medium: 11, high: 12 } : { low: 4, medium: 4, high: 4 };
+  const expectedCounts = category === 'tangram' ? { low: 10, medium: 11, high: 11 } : { low: 4, medium: 4, high: 4 };
   test(category + ' exposes complete questions in all three difficulty groups', () => {
     assert.equal(typeof game.mount, 'function');
     assert.equal(game.questions.length, Object.values(expectedCounts).reduce((total, count) => total + count, 0));
