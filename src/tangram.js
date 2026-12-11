@@ -17,6 +17,8 @@ const square = [[2,2,4],[2,2,2],[4,4,2,1],[1,3,0],[2,2,6],[1,3,0],[4,0,2]];
 const triangle = [[2,2,4],[6,2,4],[4,2,2,1],[3,3,4],[6,2,2],[3,3,0],[5,3,2,1]];
 const rectangle = [[2,0,0],[2,4,4],[4,4,2,1],[3,5,4],[6,4,2],[3,5,0],[5,5,2,1]];
 const trapezoid = [[2,2,4],[2,2,2],[2,4,2,1],[3,3,2],[4,2,4],[2,2,0],[6,0,0,1]];
+// Upright house: 45°-turned reference grid, so each marked unit is √2.
+const houseUnit = Math.SQRT2;
 const bank = [
   ['square', '正方形', 'low', [[0,0],[4,0],[4,4],[0,4]], square, fullGuides,
     '两块大三角形各占正方形的一整条边。', '先拼左边和下边：两块大三角形的直角都指向方形中心。',
@@ -62,6 +64,30 @@ const bank = [
     [square[0],[2,6,4],...square.slice(2)], [],
     '最上面像一个屋顶，下面左边有一个缺口。', '把蓝色大三角形单独用作尖顶；红色大三角形沿着整条底边。',
     '蓝色尖顶压住整条横接缝；绿中三角形补尖顶下方右边，粉色菱形对着左侧缺口。黄色接粉色的左上边，紫色在中部，青色补右下方。'],
+  ['pentagon-house', '五边形小房子', 'low', [[0,0],[4,0],[4,1],[2,3],[0,1]].map(([x,y]) => [x * houseUnit, y * houseUnit]),
+    [[1,2,5],[3,0,1],[2,3,5],[1,0,1],[3,1,7],[3,1,7],[1,2,5]].map(([x,y,turn]) => [x * houseUnit, y * houseUnit, turn]), [],
+    '先观察屋顶最上方的直角，再找两块大三角形能放在哪里。', '绿色中三角形的直角对准屋尖；红、蓝两块可以合成屋子中间的大正方形。',
+    '绿色在屋尖。红、蓝在中间合成正方形；左下是黄色，左侧斜边接青色；粉色正方形在右下，紫色贴着它的上边。'],
+  ['rocket', '升空火箭', 'medium', [[0,0],[1,1],[3,1],[4,0],[4,2],[3,3],[3,5],[4,5],[2,7],[0,5],[1,5],[1,3],[0,2]],
+    [[2,7,4],[1,3,6],[1,5,6],[1,1,2],[2,2,4],[0,2,0],[4,0,2]], [],
+    '先找整支火箭最大的三角形：箭头。', '红色大三角形当箭头。两片尾翼形似，仔细看它们向外伸出的边。',
+    '红色在箭头，绿色与蓝色组成箭身；下方左翼由粉色和黄色拼成，紫色补尾部中间，青色形成右侧尾翼。'],
+  ['cat', '翘尾猫', 'low', [[0,3],[2,1],[2,0],[3,1],[5,1],[6,2],[6,4],[4,2],[2,4],[2,7],[1,6],[0,7],[0,5],[1,4]],
+    [[0,3,6],[4,2,2],[5,1,2],[1,6,2],[1,6,6],[0,5,0],[6,4,2,1]], [],
+    '两个尖耳朵给出了最明显的起手位置。', '用黄、紫两块小三角形拼双耳，再用粉色正方形接出猫脸。',
+    '黄、紫拼耳朵，粉色拼脸，红、蓝拼身体，绿色接尾巴根部，翻面后的青色竖起尾巴。'],
+  ['rabbit', '长耳兔', 'medium', [[0,1],[2,1],[3,0],[5,2],[6,2],[5,3],[6,4],[6,6],[5,7],[5,5],[3,7],[3,5],[4,4],[2,2],[1,2]],
+    [[4,4,4],[3,0,0],[3,5,0],[4,4,0],[1,2,4],[4,4,0],[6,4,2]], [],
+    '先别急着拼身子，看看两只耳朵的外边一样不一样。', '绿色中三角形和青色平行四边形各拼一只长耳。',
+    '绿色、青色拼双耳；黄色和粉色拼头部，红、蓝拼身子，紫色补左侧翘起的小尾巴。'],
+  ['swan', '昂首天鹅', 'high', [[0,6],[1,5],[1,3],[2,2],[1,2],[3,0],[5,0],[5,2],[6,2],[4,4],[3,3],[2,4],[2,6],[1,7]],
+    [[4,4,4],[3,0,0],[5,0,2],[2,6,2],[0,6,6],[1,3,0],[1,3,6,1]], [],
+    '细长的颈部和宽大的身体适合用不同的拼片分开想。', '把青色平行四边形翻面接成长颈；黄、紫两块合成头部。',
+    '黄、紫拼头，翻面后的青色拼长颈，粉色接颈和身体；红、蓝拼主体，再用绿色补右下角。'],
+  ['runner', '冲刺跑者', 'high', [[0,2],[2,2],[4,0],[5,1],[4,2],[4,4],[5,5],[7,5],[7,7],[6,6],[4,6],[5,7],[4,8],[3,7],[3,3],[1,3]],
+    [[5,5,2],[2,2,6],[7,5,2],[5,5,0],[5,1,2],[3,7,0],[0,2,0]], [],
+    '先从最有辨识度的头和向前伸出的手找起点。', '粉色正方形转成菱形做头；靠右边的抬起手臂由黄、绿两块接起来。',
+    '粉色拼头，黄、绿拼右臂，红色拼上身；蓝色斜向下接腿，紫色补脚边，青色向左伸出另一条腿。'],
 ];
 
 export const questions = bank.map(([key, title, difficulty, outline, placement, guides, first, second, answer]) => ({
@@ -212,8 +238,8 @@ function grainSurface() {
   return woodGrain;
 }
 
-function woodTexture(repeat) {
-  const map = new THREE.CanvasTexture(grainSurface());
+function woodTexture(repeat, tile = grainSurface()) {
+  const map = new THREE.CanvasTexture(tile);
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.repeat.set(...repeat);
@@ -221,27 +247,26 @@ function woodTexture(repeat) {
   return map;
 }
 
-// A small, seamless speckle tile carried by the pieces, not by the board.
-const matteTiles = new Map();
-const matteTileSize = 128;
-function matteSurface(base) {
-  if (matteTiles.has(base)) return matteTiles.get(base);
+// Tint the board's directional grain for painted wooden pieces on both renderers.
+const paintedGrains = new Map();
+function paintedGrain(base = '#ffffff') {
+  if (paintedGrains.has(base)) return paintedGrains.get(base);
+  const grain = grainSurface();
   const tile = document.createElement('canvas');
-  tile.width = tile.height = matteTileSize;
+  tile.width = tile.height = grain.width;
   const ctx = tile.getContext('2d');
   if (!ctx) return null;
-  const image = ctx.createImageData(matteTileSize, matteTileSize);
+  const source = grain.getContext('2d').getImageData(0, 0, grain.width, grain.height).data;
+  const image = ctx.createImageData(tile.width, tile.height);
   const rgb = [1, 3, 5].map(start => parseInt(base.slice(start, start + 2), 16));
-  let seed = 3187;
-  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   for (let i = 0; i < image.data.length; i += 4) {
-    const fleck = random();
-    const mix = (random() - .52) * .12 + (fleck < .08 ? -.11 : fleck > .91 ? .12 : 0);
-    for (let c = 0; c < 3; c++) image.data[i + c] = rgb[c] + mix * (mix < 0 ? rgb[c] : 255 - rgb[c]);
+    const flow = (source[i + 1] - 230) / 60;
+    const shade = .89 + flow * .29;
+    for (let c = 0; c < 3; c++) image.data[i + c] = rgb[c] * shade;
     image.data[i + 3] = 255;
   }
   ctx.putImageData(image, 0, 0);
-  matteTiles.set(base, tile);
+  paintedGrains.set(base, tile);
   return tile;
 }
 
@@ -271,7 +296,7 @@ function createView(stage, world, outline) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return { canvas, draw() {}, resize() {}, destroy() {} };
     const finishes = palette.map(color => {
-      const tile = matteSurface(color);
+      const tile = paintedGrain(color);
       return tile ? ctx.createPattern(tile, 'repeat') : null;
     });
     function polygon(points, fill, stroke, strokeWidth) {
@@ -305,8 +330,9 @@ function createView(stage, world, outline) {
           ctx.shadowOffsetY = canvas.width * (.012 * contact + lift * .04);
           const finish = finishes[i];
           if (finish?.setTransform && typeof DOMMatrix === 'function') {
-            const scale = 2 / matteTileSize;
-            finish.setTransform(new DOMMatrix([cos * scale, -sin * scale, sin * scale, cos * scale, x - world.left, world.top - y]));
+            const size = grainSurface().width;
+            const along = 5.6 / size, across = 2.2 / size * Math.sign(Math.cos(tilt));
+            finish.setTransform(new DOMMatrix([cos * along, -sin * along, sin * across, cos * across, x - world.left, world.top - y]));
           }
           polygon(points, finish || palette[i], i === selected ? '#4b2814' : '#653d2466', i === selected ? 0.068 : 0.035);
         }
@@ -341,14 +367,8 @@ function createView(stage, world, outline) {
   const own = resource => { resources.push(resource); return resource; };
   const material = (color, map, roughness = .78) => own(new THREE.MeshStandardMaterial({ color, map, roughness }));
   const wood = own(woodTexture([.18, .43]));
-  const tile = matteSurface('#fafafa');
-  const matte = tile ? own(new THREE.CanvasTexture(tile)) : null;
-  if (matte) {
-    matte.colorSpace = THREE.SRGBColorSpace;
-    matte.wrapS = matte.wrapT = THREE.RepeatWrapping;
-    matte.repeat.set(.5, .5);
-    matte.anisotropy = 4;
-  }
+  const tile = paintedGrain();
+  const pieceWood = tile ? own(woodTexture([1 / 5.6, 1 / 2.2], tile)) : null;
   const loop = (points, Type = THREE.Shape) => new Type(points.map(p => new THREE.Vector2(...p))).closePath();
   function surface(geometry, mat, z, parent = scene, casts = false) {
     const mesh = new THREE.Mesh(own(geometry), mat);
@@ -383,7 +403,7 @@ function createView(stage, world, outline) {
     const geometry = new THREE.ExtrudeGeometry(loop(points), {
       depth: blockDepth, bevelEnabled: true, bevelThickness: blockBevel, bevelSize: .055, bevelOffset: -.055, bevelSegments: 4,
     });
-    const face = material(palette[i], matte, .88);
+    const face = material(palette[i], pieceWood, .72);
     const edge = material(face.color.clone().multiplyScalar(.72), null, .82);
     surface(geometry, [face, edge], 0, body, true);
     const mark = line(points, '#4d2d19', blockDepth + blockBevel + .008, body);

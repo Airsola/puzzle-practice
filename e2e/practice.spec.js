@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { questions as patterns } from '../src/patterns.js';
+import { questions as tangram } from '../src/tangram.js';
+import { questions as matches } from '../src/matches.js';
+
+const banks = { tangram, matches, patterns };
+const total = Object.values(banks).reduce((count, bank) => count + bank.length, 0);
 
 const choose = (page, key) => page.locator('[data-category="' + key + '"]').tap();
 
@@ -8,19 +13,31 @@ test('published subpath loads all games and all difficulty groups', async ({ pag
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('./');
   await expect(page.getByRole('heading', { name: '智力练习场' })).toBeVisible();
-  await expect(page.locator('#progress')).toHaveText('独立完成 0 / 36');
+  await expect(page.locator('#progress')).toHaveText(`独立完成 0 / ${total}`);
   for (const key of ['tangram', 'matches', 'patterns']) {
     await choose(page, key);
-    await expect(page.locator('.question-link')).toHaveCount(12);
+    await expect(page.locator('.question-link')).toHaveCount(banks[key].length);
     if (key !== 'patterns') await expect(page.locator('#game canvas').first()).toBeVisible();
     for (const level of ['low', 'medium', 'high']) {
       await page.locator('[data-level="' + level + '"]').tap();
-      await expect(page.locator('.question-link')).toHaveCount(4);
+      await expect(page.locator('.question-link')).toHaveCount(banks[key].filter(q => q.difficulty === level).length);
       await expect(page.locator('#game-title')).toHaveText(await page.locator('.question-link').first().locator('.question-name').textContent());
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
   expect(errors).toEqual([]);
+});
+
+test('a new pentagonal house opens from the quick picker and has a playable reference', async ({ page }) => {
+  await page.goto('./');
+  await page.locator('#quick-question').selectOption('tangram:tg-pentagon-house');
+  await expect(page.locator('#game-title')).toHaveText('五边形小房子');
+  await expect(page.locator('.tg-canvas')).toBeVisible();
+  await page.getByRole('button', { name: '看答案' }).tap();
+  await expect(page.locator('#answer-detail')).toContainText('绿色在屋尖');
+  await page.getByRole('button', { name: '检查答案' }).tap();
+  await expect(page.locator('#feedback')).toContainText('答案演示');
+  await expect(page.locator('#progress')).toHaveText(`独立完成 0 / ${total}`);
 });
 
 test('switching categories updates in place without moving the viewport or replacing the tapped button', async ({ page }) => {
@@ -49,7 +66,7 @@ test('hint stages and explicit reveal do not inflate independent progress', asyn
   await expect(page.locator('#answer-detail')).toContainText(patterns[0].answer);
   await expect(page.locator('.patterns__correct-tag:not([hidden])')).toHaveText('正确答案');
   await page.getByRole('button', { name: '检查答案' }).tap();
-  await expect(page.locator('#progress')).toHaveText('独立完成 0 / 36');
+  await expect(page.locator('#progress')).toHaveText(`独立完成 0 / ${total}`);
   await expect(page.locator('.board-done')).toBeHidden();
   await expect(page.locator('#celebration')).toHaveCount(0);
   await page.getByRole('button', { name: '重来', exact: true }).tap();
@@ -76,9 +93,9 @@ test('touch selection lets a child retry, solve and keep progress after reload',
   await expect(page.locator('.question-link[aria-current="true"] .done')).toHaveText('✓ 已完成');
   await expect(page.locator('.category-progress')).toHaveText('已完成 1 / 12');
   await page.getByRole('button', { name: '检查答案' }).tap();
-  await expect(page.locator('#progress')).toHaveText('独立完成 1 / 36');
+  await expect(page.locator('#progress')).toHaveText(`独立完成 1 / ${total}`);
   await page.reload();
-  await expect(page.locator('#progress')).toHaveText('独立完成 1 / 36');
+  await expect(page.locator('#progress')).toHaveText(`独立完成 1 / ${total}`);
   await choose(page, 'patterns');
   await expect(page.locator('.board-done')).toBeVisible();
   await expect(page.locator('.category-progress')).toHaveText('已完成 1 / 12');
@@ -114,7 +131,7 @@ test('top question picker stays reachable and reload returns to the top', async 
   await expect(build).toHaveText(/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$/);
   const builtAt = await build.getAttribute('datetime');
   const quick = page.getByRole('combobox', { name: '快速选题' });
-  await expect(quick.locator('option')).toHaveCount(36);
+  await expect(quick.locator('option')).toHaveCount(total);
   await page.locator('footer').scrollIntoViewIfNeeded();
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
   await expect(quick).toBeInViewport();
@@ -242,7 +259,7 @@ test('independently placing the last tangram piece shows a temporary, non-blocki
     if (i < 6) await expect(celebration).toHaveCount(0);
   }
   await expect(celebration).toHaveText(/拼图成功！/);
-  await expect(page.locator('#progress')).toHaveText('独立完成 1 / 36');
+  await expect(page.locator('#progress')).toHaveText(`独立完成 1 / ${total}`);
   expect(await page.evaluate(() => scrollY)).toBe(initialY);
   expect(await celebration.locator('strong').evaluate(node => {
     const box = node.getBoundingClientRect();
@@ -296,7 +313,7 @@ test('tangram hint places one block at a time, without text hints or independent
   for (let i = 1; i < 7; i++) await hint.tap();
   await check.tap();
   await expect(page.locator('#feedback')).toContainText('不计入独立完成');
-  await expect(page.locator('#progress')).toHaveText('独立完成 0 / 36');
+  await expect(page.locator('#progress')).toHaveText(`独立完成 0 / ${total}`);
   await expect(page.locator('#celebration')).toHaveCount(0);
   await page.getByRole('button', { name: '重来', exact: true }).tap();
   await check.tap();

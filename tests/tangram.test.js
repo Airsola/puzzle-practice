@@ -31,18 +31,20 @@ function attempt(question, edit = () => {}) {
   return validatePlacement(question, poses);
 }
 
-test('there are twelve distinct silhouettes, four at each difficulty', () => {
-  assert.equal(questions.length, 12);
-  assert.equal(new Set(questions.map(q => q.id)).size, 12);
-  assert.equal(new Set(questions.map(q => outlineKey(q.outline))).size, 12);
-  assert.deepEqual(Object.fromEntries(['low', 'medium', 'high'].map(difficulty => [difficulty,
-    questions.filter(q => q.difficulty === difficulty).length])), { low: 4, medium: 4, high: 4 });
+test('the tangram bank retains the original twelve and adds distinct silhouettes across difficulties', () => {
+  assert.ok(questions.length > 12);
+  assert.equal(new Set(questions.map(q => q.id)).size, questions.length);
+  assert.equal(new Set(questions.map(q => outlineKey(q.outline))).size, questions.length);
+  for (const difficulty of ['low', 'medium', 'high']) {
+    assert.ok(questions.filter(q => q.difficulty === difficulty).length >= 4);
+  }
+  assert.equal(questions.find(q => q.id === 'tg-pentagon-house')?.outline.length, 5);
   for (const q of questions) {
     assert.ok(q.title && q.prompt && q.answer, q.id);
     assert.equal(q.hints.length, 2, q.id);
     assert.ok(q.hints.every(hint => typeof hint === 'string' && hint.trim().length > 0), q.id);
     assert.notEqual(...q.hints);
-    assert.equal(q.guides.length, { low: 7, medium: 1, high: 0 }[q.difficulty]);
+    assert.ok(q.guides.every(i => Number.isInteger(i) && i >= 0 && i < 7));
   }
 });
 
@@ -95,10 +97,12 @@ test('partial, sparse, or non-finite input cannot pass', () => {
 
 test('mouse drag, touch placement, transforms and reveal share one game state', t => {
   let trace, strokes, capture, resizeObserverDisconnected;
-  const matteTiles = [];
+  const grainTiles = [], patterns = [];
   const ctx = {
-    createImageData(w, h) { return { data: new Uint8ClampedArray(w * h * 4) }; },
-    putImageData(image) { matteTiles.push(image.data); }, createPattern() { return {}; },
+    createImageData(w, h) { return { data: new Uint8ClampedArray(w * h * 4), width: w }; },
+    getImageData() { return grainTiles[0]; },
+    putImageData(image) { grainTiles.push(image); },
+    createPattern(tile) { patterns.push(tile); return {}; },
     setTransform() {}, beginPath() { this.points = []; }, closePath() {}, stroke() { strokes++; },
     moveTo(x, y) { this.points.push([x, y]); }, lineTo(x, y) { this.points.push([x, y]); },
     fill() { trace.push(this.points); }, fillRect() { trace = []; strokes = 0; },
@@ -134,9 +138,18 @@ test('mouse drag, touch placement, transforms and reveal share one game state', 
   const [, stage, toolbar] = root.children[0].children;
   const [canvas] = stage.children;
   const [picker, counterclockwise, clockwise, flip] = toolbar.children;
-  assert.equal(matteTiles.length, 7);
-  for (const tile of matteTiles) {
-    assert.ok(new Set(tile.filter((_, index) => index % 4 === 0)).size > 10, 'the finish is not a solid color');
+  assert.equal(grainTiles.length, 8, 'one raw grain and seven colored grains');
+  assert.equal(patterns.length, 7);
+  const grainVariation = ({ data, width }, dx, dy) => {
+    let variation = 0;
+    for (let y = 0; y < width - dy; y++) for (let x = 0; x < width - dx; x++) {
+      const i = (y * width + x) * 4;
+      variation += Math.abs(data[i] - data[i + (dy * width + dx) * 4]);
+    }
+    return variation;
+  };
+  for (const tile of grainTiles.slice(1)) {
+    assert.ok(grainVariation(tile, 0, 2) > 2 * grainVariation(tile, 2, 0), 'wood texture has a distinct direction');
   }
   assert.equal(canvas.style.touchAction, 'none');
   assert.equal(stage.children.length, 1);

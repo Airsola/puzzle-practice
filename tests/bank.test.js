@@ -5,9 +5,10 @@ import * as matches from '../src/matches.js';
 import * as patterns from '../src/patterns.js';
 
 for (const [category, game] of Object.entries({ tangram, matches, patterns })) {
-  test(category + ' exposes 12 complete questions and 4 at each difficulty', () => {
+  const perDifficulty = category === 'tangram' ? 6 : 4;
+  test(category + ' exposes complete questions in all three difficulty groups', () => {
     assert.equal(typeof game.mount, 'function');
-    assert.equal(game.questions.length, 12);
+    assert.equal(game.questions.length, 3 * perDifficulty);
     const unique = new Set();
     const counts = { low: 0, medium: 0, high: 0 };
     for (const q of game.questions) {
@@ -21,6 +22,6 @@ for (const [category, game] of Object.entries({ tangram, matches, patterns })) {
       assert.notEqual(q.hints[0], q.hints[1]);
       assert.ok(q.hints.every(hint => typeof hint === 'string' && hint.trim()));
     }
-    assert.deepEqual(counts, { low: 4, medium: 4, high: 4 });
+    assert.deepEqual(counts, { low: perDifficulty, medium: perDifficulty, high: perDifficulty });
   });
 }
