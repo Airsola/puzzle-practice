@@ -27,8 +27,7 @@ let instance;
 let hintCount = 0;
 let revealed = false;
 let assisted = false;
-let celebrated = false;
-let celebrationTimer;
+let successReported = false;
 let visited = false;
 const idFor = (q, cat = selected) => cat.key + ':' + q.id;
 const total = categories.reduce((sum, { game }) => sum + game.questions.length, 0);
@@ -39,11 +38,15 @@ const filtered = () => selected.game.questions.filter(q => difficulty === 'all' 
 const $ = selector => root.querySelector(selector);
 const escapeHTML = value => String(value).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
 const e = escapeHTML;
+const buildTime = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'medium',
+}).format(new Date(__BUILD_TIME__));
+const buildLabel = '<p class="build-info">构建时间：<time datetime="' + e(__BUILD_TIME__) + '">' + e(buildTime) + '</time>（北京时间）' +
+  (__BUILD_REVISION__ ? ' · 版本 ' + e(__BUILD_REVISION__) : '') + '</p>';
 
 root.innerHTML =   '<header class="top"><div class="wrap top-inner"><a class="brand" href="./" aria-label="小小解题家首页"><span class="brand-mark" aria-hidden="true">✦</span>小小解题家</a><span class="progress" id="progress"></span><nav class="quick-picker" aria-label="快速切换题目"><button type="button" data-step="-1" aria-label="上一题">‹</button><select id="quick-question" aria-label="快速选题"></select><button type="button" data-step="1" aria-label="下一题">›</button></nav></div></header>' +
-  '<main class="wrap" id="main"><section class="hero"><div><p class="eyebrow">动手 · 观察 · 推理</p><h1>智力练习场<span aria-hidden="true">✦</span></h1><p class="hero-copy">今天，想解哪一种谜题？</p></div><div class="hero-stamp" aria-hidden="true"><span>✧</span><b>动脑<br>时间</b><span>★</span></div></section>' +
+  '<main class="wrap" id="main"><section class="hero"><div><p class="eyebrow">动手 · 观察 · 推理</p>' + buildLabel + '<h1>智力练习场<span aria-hidden="true">✦</span></h1><p class="hero-copy">今天，想解哪一种谜题？</p></div><div class="hero-stamp" aria-hidden="true"><span>✧</span><b>动脑<br>时间</b><span>★</span></div></section>' +
   '<nav class="categories" aria-label="选择游戏"></nav><section class="practice" id="practice" aria-labelledby="game-title"><aside class="picker"></aside><article class="board" id="board"></article></section></main>' +
-  '<div class="celebration-toast" id="celebration" hidden></div>' +
   '<footer class="wrap footer"><span>小小解题家 · 公开练习题库</span><span>不限时 · 进度仅保存在当前浏览器</span></footer>';
 
 function updateProgress() { $('#progress').textContent = '独立完成 ' + completed() + ' / ' + total; }
@@ -75,34 +78,9 @@ function showFeedback(message, tone = 'neutral') {
   el.textContent = message;
   el.dataset.tone = tone;
 }
-function dismissCelebration() {
-  clearTimeout(celebrationTimer);
-  $('#celebration').hidden = true;
-}
-function celebrate(message, alreadySolved) {
-  const detail = alreadySolved ? '这道题之前已记录。' : '已记入独立完成进度';
-  showFeedback(message + ' ' + detail, 'success');
-  const toast = $('#celebration');
-  const colors = ['#ffcc62', '#eb7990', '#79d9aa', '#ab98ed', '#62cbe0'];
-  const confetti = Array.from({ length: 30 }, (_, i) => {
-    const angle = i * 2.39996;
-    const radius = 82 + (i % 7) * 28;
-    const x = Math.round(Math.cos(angle) * radius);
-    const y = Math.round(Math.sin(angle) * radius * .7);
-    return '<i style="--x:' + x + 'px;--y:' + y + 'px;--fall:' + (y + 155) + 'px;--spin:' + (190 + i * 37) + 'deg;--color:' + colors[i % colors.length] + ';--delay:' + (i % 5) * 26 + 'ms"></i>';
-  }).join('');
-  toast.innerHTML = '<div class="celebration-confetti" aria-hidden="true">' + confetti + '</div>' +
-    '<div class="celebration-card"><span class="success-medal" aria-hidden="true">★</span>' +
-    '<strong>恭喜，解题成功！</strong><span class="celebration-detail">' + detail + '</span>' +
-    '<button type="button" class="celebration-close" aria-label="关闭庆祝提示">×</button></div>';
-  $('.celebration-close').addEventListener('click', dismissCelebration);
-  toast.hidden = false;
-  celebrationTimer = setTimeout(dismissCelebration, 5000);
-}
 function openQuestion({ focus = false } = {}) {
-  dismissCelebration();
   instance?.destroy(); instance = undefined;
-  hintCount = 0; revealed = false; assisted = false; celebrated = false;
+  hintCount = 0; revealed = false; assisted = false; successReported = false;
   const q = question;
   const no = String(selected.game.questions.indexOf(q) + 1).padStart(2,'0');
   const list = filtered();
@@ -115,7 +93,7 @@ function openQuestion({ focus = false } = {}) {
     '<div class="board-foot"><span>当前筛选：第 ' + (index + 1) + ' / ' + list.length + ' 题</span>' + (next ? '<button type="button" data-question="' + e(next.id) + '">下一题 →</button>' : '<span>已到本组最后一题</span>') + '</div>';
   try {
     instance = selected.game.mount($('#game'), q, { onSolved: result => {
-      if (!revealed && !celebrated) reportCheck(result);
+      if (!revealed && !successReported) reportCheck(result);
     } });
   } catch (error) {
     console.error(error);
@@ -138,9 +116,10 @@ function reportCheck({ correct, message }) {
       $('.board-done').hidden = false;
       updateProgress(); drawPicker();
     }
-    if (!celebrated) {
-      celebrated = true;
-      celebrate(message, alreadySolved);
+    if (!successReported) {
+      successReported = true;
+      const detail = alreadySolved ? '这道题之前已记录。' : '已记入独立完成进度。';
+      showFeedback(message + ' ' + detail, 'success');
     } else showFeedback(message, 'success');
   }
 }

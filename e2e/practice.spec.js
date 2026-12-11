@@ -37,7 +37,7 @@ test('hint stages and explicit reveal do not inflate independent progress', asyn
   await page.getByRole('button', { name: '检查答案' }).tap();
   await expect(page.locator('#progress')).toHaveText('独立完成 0 / 36');
   await expect(page.locator('.board-done')).toBeHidden();
-  await expect(page.locator('#celebration')).toBeHidden();
+  await expect(page.locator('#celebration')).toHaveCount(0);
   await page.getByRole('button', { name: '重来', exact: true }).tap();
   await expect(page.locator('#answer-detail')).toBeHidden();
   await expect(page.locator('#hint-detail')).toBeHidden();
@@ -55,12 +55,9 @@ test('touch selection lets a child retry, solve and keep progress after reload',
   await expect(page.locator('#feedback')).toContainText('还不对');
   await options.nth(index).tap();
   await page.getByRole('button', { name: '检查答案' }).tap();
-  const toast = page.locator('#celebration');
-  await expect(toast).toBeVisible();
-  await expect(toast).toContainText('恭喜，解题成功！');
-  await expect(toast.locator('.celebration-confetti i')).toHaveCount(30);
-  await page.getByRole('button', { name: '关闭庆祝提示' }).tap();
-  await expect(toast).toBeHidden();
+  await expect(page.locator('#feedback')).toHaveAttribute('data-tone', 'success');
+  await expect(page.locator('#feedback')).toContainText('已记入独立完成进度');
+  await expect(page.locator('#celebration, .celebration-toast, .celebration-confetti')).toHaveCount(0);
   await expect(page.locator('.board-done')).toBeVisible();
   await expect(page.locator('.question-link[aria-current="true"] .done')).toHaveText('✓ 已完成');
   await expect(page.locator('.category-progress')).toHaveText('已完成 1 / 12');
@@ -71,7 +68,7 @@ test('touch selection lets a child retry, solve and keep progress after reload',
   await choose(page, 'patterns');
   await expect(page.locator('.board-done')).toBeVisible();
   await expect(page.locator('.category-progress')).toHaveText('已完成 1 / 12');
-  await expect(page.locator('#celebration')).toBeHidden();
+  await expect(page.locator('#celebration')).toHaveCount(0);
 });
 
 test('matchsticks accepts a touch move that makes the equation true', async ({ page }) => {
@@ -98,6 +95,10 @@ test('matchsticks accepts a square formed with one touch move', async ({ page })
 test('top question picker stays reachable and reload returns to the top', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('./');
+  const build = page.locator('.build-info time');
+  await expect(build).toBeVisible();
+  await expect(build).toHaveText(/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$/);
+  const builtAt = await build.getAttribute('datetime');
   const quick = page.getByRole('combobox', { name: '快速选题' });
   await expect(quick.locator('option')).toHaveCount(36);
   await page.locator('footer').scrollIntoViewIfNeeded();
@@ -114,6 +115,7 @@ test('top question picker stays reachable and reload returns to the top', async 
   await page.locator('footer').scrollIntoViewIfNeeded();
   await page.reload();
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  await expect(build).toHaveAttribute('datetime', builtAt);
 });
 
 test('the page scrolls immediately after loading and swipes starting on a piece still scroll', async ({ page, context, browserName }) => {
@@ -183,7 +185,7 @@ test('tangram controls rotate and flip, then reveal a correctly packed outline',
   await page.getByRole('button', { name: '看答案' }).tap();
   await page.getByRole('button', { name: '检查答案' }).tap();
   await expect(page.locator('#feedback')).toContainText('答案演示');
-  await expect(page.locator('#celebration')).toBeHidden();
+  await expect(page.locator('#celebration')).toHaveCount(0);
   await expect(picker).toBeDisabled();
 });
 

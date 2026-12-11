@@ -50,16 +50,7 @@ button:focus-visible,a:focus-visible,[tabindex="-1"]:focus-visible{outline:3px s
 .done{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;border-radius:999px;background:#dceee0;color:#1f6040;font-weight:800;font-size:11px;padding:2px 6px}
 .board-badges{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:5px}
 .board-done .done{font-size:12px;padding:3px 7px}
-.celebration-toast{position:fixed;z-index:50;top:clamp(24px,17vh,170px);left:50%;transform:translateX(-50%);width:min(360px,calc(100% - 36px));pointer-events:none;text-align:center}
-.celebration-card{position:relative;display:grid;justify-items:center;gap:7px;padding:19px 30px 24px;border:2px solid #ffda83;border-radius:26px;background:radial-gradient(ellipse at 50% 0%,#3d7d58,#184833 82%);box-shadow:0 16px 44px #183b2d5e,0 3px 0 #a97a36;color:#fffdf5;animation:celebration-in .48s cubic-bezier(.18,.8,.35,1.18) both}
-.celebration-card strong{font-size:clamp(25px,5.5vw,32px);line-height:1.2;letter-spacing:.02em}.celebration-detail{color:#f6e7bb;font-size:14px;font-weight:750}
-.success-medal{display:grid;place-items:center;width:62px;height:62px;margin-bottom:4px;border-radius:50%;border:3px solid #fff1b0;background:#ffd374;color:#77430d;font-size:40px;line-height:1;box-shadow:0 4px 0 #c88e3a,0 0 24px #ffe49064;animation:medal-in .62s cubic-bezier(.18,.8,.35,1.25) both}
-.celebration-close{position:absolute;top:5px;right:7px;width:44px;height:44px;border:0;background:transparent;color:#fff4cd;font-size:24px;pointer-events:auto}
-.celebration-confetti{position:absolute;inset:0;z-index:1}.celebration-confetti i{position:absolute;left:50%;top:45%;width:9px;height:14px;border-radius:2px;background:var(--color);opacity:0;animation:confetti-burst 1.45s var(--delay) ease-out both}.celebration-confetti i:nth-child(3n){width:10px;height:10px;border-radius:50%}
-@keyframes celebration-in{from{opacity:0;transform:translateY(-14px) scale(.72)}to{opacity:1;transform:none}}
-@keyframes medal-in{from{transform:scale(.4) rotate(-35deg)}to{transform:none}}
-@keyframes confetti-burst{0%{opacity:0;transform:translate(0,0) scale(.3)}18%{opacity:1}50%{opacity:1;transform:translate(var(--x),var(--y)) rotate(var(--spin))}100%{opacity:0;transform:translate(var(--x),var(--fall)) rotate(var(--spin))}}
-@media(prefers-reduced-motion:reduce){.celebration-card,.success-medal{animation:none}.celebration-confetti{display:none}}
+.build-info{margin:0 0 4px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 .level{display:inline-flex;align-items:center;justify-content:center;font-size:12px;white-space:nowrap;font-weight:800;padding:3px 7px;border-radius:7px;align-self:center}
 .level-low{background:#dceee0;color:#285c40}.level-medium{background:#ffefca;color:#754c10}.level-high{background:#f6e0eb;color:#743257}
 .board{padding:clamp(15px,3vw,30px);scroll-margin-top:12px;min-width:0}
