@@ -138,23 +138,28 @@ test('the page scrolls immediately after loading and swipes starting on a piece 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('./');
   const cdp = await context.newCDPSession(page);
-  async function swipeUp(x, y) {
+  async function swipe(x, y, direction = -1) {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
     for (const dy of [30, 85, 155, 210]) {
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - dy }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + direction * dy }] });
     }
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   }
   expect(await page.evaluate(() => scrollY)).toBe(0);
-  await swipeUp(510, 550);
+  await swipe(510, 550);
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(30);
   for (const key of ['matches', 'patterns', 'tangram']) {
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.reload();
+    if (key === 'tangram') await choose(page, 'patterns');
     await choose(page, key);
     const tab = await page.locator('[data-category="' + key + '"]').boundingBox();
-    await swipeUp(Math.round(tab.x + tab.width / 2), Math.round(tab.y + tab.height * .8));
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    await swipe(Math.round(tab.x + tab.width / 2), Math.round(tab.y + tab.height * .8));
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(30);
   }
+  // Reset prior gesture momentum, then swipe toward the top so the assertion
+  // does not depend on how much space remains below the board.
+  await page.reload();
   const canvas = page.locator('.tg-canvas');
   await canvas.evaluate(node => window.scrollBy(0, node.getBoundingClientRect().top - 100));
   const box = await canvas.boundingBox();
@@ -162,8 +167,9 @@ test('the page scrolls immediately after loading and swipes starting on a piece 
   const x = Math.round(box.x + box.width * .27);
   const y = Math.round(box.y + box.height * .69);
   const initial = await page.evaluate(() => scrollY);
-  await swipeUp(x, y);
-  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(initial + 30);
+  expect(initial).toBeGreaterThan(100);
+  await swipe(x, y, 1);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(initial - 30);
   await expect(page.locator('.tg-piece-picker')).toHaveValue('');
   await expect(page.getByRole('combobox', { name: '快速选题' })).toBeInViewport();
 });
