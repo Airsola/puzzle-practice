@@ -129,10 +129,12 @@ test('mouse drag, touch placement, transforms and reveal share one game state', 
   let reveals = 0;
   const game = mount(root, square, { onCheck: result => results.push(result), onReveal: () => reveals++ });
   const [, stage, toolbar] = root.children[0].children;
-  const [canvas] = stage.children;
+  const [canvas, handle] = stage.children;
   const [picker, counterclockwise, clockwise, flip] = toolbar.children;
   assert.equal(canvas.style.touchAction, 'manipulation');
-  assert.equal(stage.children.length, 1);
+  assert.equal(stage.children.length, 2);
+  assert.equal(handle.hidden, true);
+  assert.equal(handle.style.touchAction, 'none');
   assert.equal(counterclockwise.disabled, true);
   assert.equal(game.check().correct, false);
 
@@ -161,6 +163,8 @@ test('mouse drag, touch placement, transforms and reveal share one game state', 
   counterclockwise.dispatchEvent(new Event('click'));
 
   mouse('pointerdown', x, y);
+  assert.equal(handle.hidden, false);
+  assert.ok(handle.style.clipPath.startsWith('polygon('));
   assert.equal(capture, 4);
   assert.equal(picker.value, '0');
   mouse('pointermove', x + 20, y - 40);

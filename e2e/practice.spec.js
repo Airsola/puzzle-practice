@@ -174,6 +174,38 @@ test('the page scrolls immediately after loading and swipes starting on a piece 
   await expect(page.getByRole('combobox', { name: '快速选题' })).toBeInViewport();
 });
 
+test('a selected piece can be dragged without moving the page, and blank wood still scrolls', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Continuous touch uses Chrome DevTools Protocol');
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('./');
+  const canvas = page.locator('.tg-canvas');
+  await canvas.evaluate(node => window.scrollBy(0, node.getBoundingClientRect().top - 100));
+  const box = await canvas.boundingBox();
+  const point = (x, y) => ({ x: Math.round(box.x + box.width * x), y: Math.round(box.y + box.height * y) });
+  const start = point(.27, .69);
+  const target = page.locator('.tg-drag-target');
+  await expect(target).toBeHidden();
+  await page.touchscreen.tap(start.x, start.y);
+  await expect(page.locator('.tg-piece-picker')).toHaveValue('0');
+  await expect(target).toBeVisible();
+  const from = await target.boundingBox();
+  const initial = await page.evaluate(() => scrollY);
+  const cdp = await context.newCDPSession(page);
+  async function drag(points) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [points[0]] });
+    for (const point of points.slice(1)) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
+  await drag([start, point(.33, .57), point(.42, .40), point(.50, .22)]);
+  expect((await target.boundingBox()).y).toBeLessThan(from.y - 60);
+  expect(await page.evaluate(() => scrollY)).toBe(initial);
+  const blank = point(.08, .65);
+  await drag([blank, ...[30, 85, 155, 210].map(dy => ({ x: blank.x, y: blank.y + dy }))]);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(initial - 30);
+  await expect(page.locator('.tg-piece-picker')).toHaveValue('0');
+});
+
 test('a landscape tablet can place a tangram piece with two taps', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
