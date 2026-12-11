@@ -116,29 +116,36 @@ test('top question picker stays reachable and reload returns to the top', async 
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
 });
 
-test('swiping empty wood scrolls the page without picking up a piece', async ({ page, context, browserName }) => {
+test('the page scrolls immediately after loading and swipes starting on a piece still scroll', async ({ page, context, browserName }) => {
   test.skip(browserName !== 'chromium', 'Continuous touch uses Chrome DevTools Protocol');
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('./');
-  await choose(page, 'tangram');
-  const box = await page.locator('.tg-canvas').boundingBox();
-  const x = Math.round(box.x + box.width * .08);
-  const y = Math.round(box.y + box.height * .65);
-  const initial = await page.evaluate(() => scrollY);
   const cdp = await context.newCDPSession(page);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-  for (const dy of [30, 85, 155, 210]) {
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - dy }] });
+  async function swipeUp(x, y) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (const dy of [30, 85, 155, 210]) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - dy }] });
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   }
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await swipeUp(510, 550);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(30);
+  const canvas = page.locator('.tg-canvas');
+  await canvas.evaluate(node => window.scrollBy(0, node.getBoundingClientRect().top - 100));
+  const box = await canvas.boundingBox();
+  // This is the same red piece center exercised by the touch placement test.
+  const x = Math.round(box.x + box.width * .27);
+  const y = Math.round(box.y + box.height * .69);
+  const initial = await page.evaluate(() => scrollY);
+  await swipeUp(x, y);
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(initial + 30);
   await expect(page.locator('.tg-piece-picker')).toHaveValue('');
   await expect(page.getByRole('combobox', { name: '快速选题' })).toBeInViewport();
 });
 
-test('a landscape tablet can drag a tangram piece onto the target', async ({ page, context, browserName }) => {
-  test.skip(browserName !== 'chromium', 'Continuous touch uses Chrome DevTools Protocol');
+test('a landscape tablet can place a tangram piece with two taps', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('./');
@@ -148,13 +155,14 @@ test('a landscape tablet can drag a tangram piece onto the target', async ({ pag
   const before = await canvas.screenshot();
   const box = await canvas.boundingBox();
   expect(box.height).toBeLessThan(768);
-  const cdp = await context.newCDPSession(page);
-  const point = (x, y) => ({ x: Math.round(box.x + box.width * x), y: Math.round(box.y + box.height * y) });
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point(.27, .69)] });
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point(.42, .45)] });
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point(.50, .22)] });
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await expect(page.locator('.tg-piece-picker')).toHaveValue('0');
+  const tap = (x, y) => page.touchscreen.tap(Math.round(box.x + box.width * x), Math.round(box.y + box.height * y));
+  const picker = page.locator('.tg-piece-picker');
+  await tap(.27, .69);
+  await expect(picker).toHaveValue('0');
+  await tap(.50, .22);
+  await expect(picker).toHaveValue('');
+  await tap(.50, .22);
+  await expect(picker).toHaveValue('0');
   const after = await canvas.screenshot();
   expect(after.equals(before)).toBe(false);
 });

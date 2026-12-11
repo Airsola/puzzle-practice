@@ -398,7 +398,7 @@ export function mount(container, question, { onCheck, onReveal } = {}) {
     }
     counter.textContent = countRelocated(initial, occupied) + ' / ' + question.moves + ' 根离开原位';
     status.textContent = revealed ? '已展示参考答案，新增位置用绿色标出。' : selected ?
-      '已选中：点击一个虚线空位放下。' : '拖动火柴，或先点火柴再点虚线空位。';
+      '已选中：点击一个虚线空位放下。' : '先点火柴，再点虚线空位；鼠标也可以直接拖动。';
   }
 
   const idAt = element => element?.closest('.mt-slot')?.dataset.slot;
@@ -420,6 +420,7 @@ export function mount(container, question, { onCheck, onReveal } = {}) {
   function onPointerDown(event) {
     if (event.button !== 0 || !event.isPrimary) return;
     suppressClick = false;
+    if (event.pointerType === 'touch') return;
     const id = idAt(event.target);
     if (!buttons.has(id) || !occupied.has(id)) return;
     drag = { id, pointer: event.pointerId, x: event.clientX, y: event.clientY, moved: false };

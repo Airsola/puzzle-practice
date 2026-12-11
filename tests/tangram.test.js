@@ -93,7 +93,7 @@ test('partial, sparse, or non-finite input cannot pass', () => {
   assert.equal(attempt(square, poses => { poses[3].x = NaN; }).correct, false);
 });
 
-test('touch drag, transforms, reveal and remount share one game state', t => {
+test('mouse drag, touch placement, transforms and reveal share one game state', t => {
   let trace, strokes, capture, resizeObserverDisconnected;
   const ctx = {
     setTransform() {}, beginPath() { this.points = []; }, closePath() {}, stroke() { strokes++; },
@@ -131,12 +131,8 @@ test('touch drag, transforms, reveal and remount share one game state', t => {
   const [, stage, toolbar] = root.children[0].children;
   const [canvas] = stage.children;
   const [picker, counterclockwise, clockwise, flip] = toolbar.children;
-  assert.equal(canvas.style.touchAction, 'pan-y pinch-zoom');
-  assert.equal(stage.children.length, 8);
-  for (const target of stage.children.slice(1)) {
-    assert.equal(target.style.touchAction, 'none');
-    assert.ok(target.style.clipPath.startsWith('polygon('));
-  }
+  assert.equal(canvas.style.touchAction, 'manipulation');
+  assert.equal(stage.children.length, 1);
   assert.equal(counterclockwise.disabled, true);
   assert.equal(game.check().correct, false);
 
@@ -147,13 +143,13 @@ test('touch drag, transforms, reveal and remount share one game state', t => {
   const { width, height, left, top } = canvas.getBoundingClientRect();
   const x = left + (a + c + e) / 3 / unitsW * width;
   const y = top + (b + d + f) / 3 / unitsH * height;
-  function touch(type, clientX, clientY) {
-    (type === 'pointerdown' ? stage : canvas).dispatchEvent(Object.assign(new Event(type, { cancelable: true }), {
-      pointerId: 4, pointerType: 'touch', button: 0, clientX, clientY,
+  function mouse(type, clientX, clientY) {
+    canvas.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), {
+      pointerId: 4, pointerType: 'mouse', button: 0, clientX, clientY,
     }));
   }
-  touch('pointerdown', x, y);
-  touch('pointerup', x + 2, y + 1); // small finger jitter still counts as a tap
+  mouse('pointerdown', x, y);
+  mouse('pointerup', x + 2, y + 1); // small finger jitter still counts as a tap
   const tapped = trace.at(-1);
   assert.notDeepEqual(tapped, red);
   counterclockwise.dispatchEvent(new Event('click'));
@@ -164,11 +160,11 @@ test('touch drag, transforms, reveal and remount share one game state', t => {
   near(tapped, trace.at(-1)); // tap matches the clockwise button
   counterclockwise.dispatchEvent(new Event('click'));
 
-  touch('pointerdown', x, y);
+  mouse('pointerdown', x, y);
   assert.equal(capture, 4);
   assert.equal(picker.value, '0');
-  touch('pointermove', x + 20, y - 40);
-  touch('pointerup', x + 20, y - 40);
+  mouse('pointermove', x + 20, y - 40);
+  mouse('pointerup', x + 20, y - 40);
   assert.equal(capture, null);
   const moved = trace.at(-1);
   assert.notDeepEqual(moved, red);
@@ -196,8 +192,8 @@ test('touch drag, transforms, reveal and remount share one game state', t => {
   const [practiceCanvas] = practiceStage.children;
   const [practicePicker, turnLeft, , turnOver] = practiceToolbar.children;
   const center = points => [0, 1].map(i => points.reduce((sum, p) => sum + p[i], 0) / points.length);
-  const place = (type, x, y) => (type === 'pointerdown' ? practiceStage : practiceCanvas).dispatchEvent(Object.assign(new Event(type, { cancelable: true }), {
-    pointerId: 5, pointerType: 'touch', button: 0, clientX: left + x / unitsW * width, clientY: top + y / unitsH * height,
+  const place = (type, x, y) => practiceCanvas.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), {
+    pointerId: 5, pointerType: 'touch', isPrimary: true, button: 0, clientX: left + x / unitsW * width, clientY: top + y / unitsH * height,
   }));
   const startingTurns = [1, 7, 0, 0, 4, 1, 3];
   assert.equal(remounted.check().correct, false);
@@ -206,10 +202,8 @@ test('touch drag, transforms, reveal and remount share one game state', t => {
     practicePicker.dispatchEvent(new Event('change'));
     for (let n = (goal.turn - startingTurns[i] + 8) % 8; n > 0; n--) turnLeft.dispatchEvent(new Event('click'));
     if (goal.flipped) turnOver.dispatchEvent(new Event('click'));
-    const [x, y] = center(trace.at(-1));
     const [u, v] = center(piecePolygon(i, goal));
-    place('pointerdown', x, y);
-    place('pointermove', u + 3.3, 4.5 - v);
+    place('pointerdown', u + 3.3, 4.5 - v);
     assert.equal(auto.length, 0, 'no success until the last piece is released');
     place('pointerup', u + 3.3, 4.5 - v);
   }
