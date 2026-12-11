@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 const EPSILON = 1e-7;
 const STEP = Math.PI / 4;
-// Solid macaron colors shared by the 3D pieces and the 2D fallback.
+// Macaron base colors shared by the 3D pieces and the 2D fallback.
 const palette = ['#ff8c78', '#83b9fb', '#a3d98f', '#ffdc79', '#c4a5ed', '#ffafd0', '#77d9d9'];
 const names = ['红色大三角形', '蓝色大三角形', '绿色中三角形', '黄色小三角形', '紫色小三角形', '粉色正方形', '青色平行四边形'];
 const large = [[0, 0], [2, 2], [-2, 2]];
@@ -221,6 +221,30 @@ function woodTexture(repeat) {
   return map;
 }
 
+// A small, seamless speckle tile carried by the pieces, not by the board.
+const matteTiles = new Map();
+const matteTileSize = 128;
+function matteSurface(base) {
+  if (matteTiles.has(base)) return matteTiles.get(base);
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = matteTileSize;
+  const ctx = tile.getContext('2d');
+  if (!ctx) return null;
+  const image = ctx.createImageData(matteTileSize, matteTileSize);
+  const rgb = [1, 3, 5].map(start => parseInt(base.slice(start, start + 2), 16));
+  let seed = 3187;
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  for (let i = 0; i < image.data.length; i += 4) {
+    const fleck = random();
+    const mix = (random() - .52) * .12 + (fleck < .08 ? -.11 : fleck > .91 ? .12 : 0);
+    for (let c = 0; c < 3; c++) image.data[i + c] = rgb[c] + mix * (mix < 0 ? rgb[c] : 255 - rgb[c]);
+    image.data[i + 3] = 255;
+  }
+  ctx.putImageData(image, 0, 0);
+  matteTiles.set(base, tile);
+  return tile;
+}
+
 const pieceCenters = pieceShapes.map(centroid);
 const grooveDepth = .19;
 const blockDepth = .18;
@@ -246,6 +270,10 @@ function createView(stage, world, outline) {
   if (!gl) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return { canvas, draw() {}, resize() {}, destroy() {} };
+    const finishes = palette.map(color => {
+      const tile = matteSurface(color);
+      return tile ? ctx.createPattern(tile, 'repeat') : null;
+    });
     function polygon(points, fill, stroke, strokeWidth) {
       ctx.beginPath();
       points.forEach(([x, y], i) => i ? ctx.lineTo(x - world.left, world.top - y) : ctx.moveTo(x - world.left, world.top - y));
@@ -275,7 +303,12 @@ function createView(stage, world, outline) {
           ctx.shadowColor = '#5a341580'; ctx.shadowBlur = canvas.width * (.013 * contact + lift * .05);
           ctx.shadowOffsetX = canvas.width * (.008 * contact + lift * .03);
           ctx.shadowOffsetY = canvas.width * (.012 * contact + lift * .04);
-          polygon(points, palette[i], i === selected ? '#4b2814' : '#653d2466', i === selected ? 0.068 : 0.035);
+          const finish = finishes[i];
+          if (finish?.setTransform && typeof DOMMatrix === 'function') {
+            const scale = 2 / matteTileSize;
+            finish.setTransform(new DOMMatrix([cos * scale, -sin * scale, sin * scale, cos * scale, x - world.left, world.top - y]));
+          }
+          polygon(points, finish || palette[i], i === selected ? '#4b2814' : '#653d2466', i === selected ? 0.068 : 0.035);
         }
         ctx.shadowColor = 'transparent';
       },
@@ -308,6 +341,14 @@ function createView(stage, world, outline) {
   const own = resource => { resources.push(resource); return resource; };
   const material = (color, map, roughness = .78) => own(new THREE.MeshStandardMaterial({ color, map, roughness }));
   const wood = own(woodTexture([.18, .43]));
+  const tile = matteSurface('#fafafa');
+  const matte = tile ? own(new THREE.CanvasTexture(tile)) : null;
+  if (matte) {
+    matte.colorSpace = THREE.SRGBColorSpace;
+    matte.wrapS = matte.wrapT = THREE.RepeatWrapping;
+    matte.repeat.set(.5, .5);
+    matte.anisotropy = 4;
+  }
   const loop = (points, Type = THREE.Shape) => new Type(points.map(p => new THREE.Vector2(...p))).closePath();
   function surface(geometry, mat, z, parent = scene, casts = false) {
     const mesh = new THREE.Mesh(own(geometry), mat);
@@ -342,7 +383,7 @@ function createView(stage, world, outline) {
     const geometry = new THREE.ExtrudeGeometry(loop(points), {
       depth: blockDepth, bevelEnabled: true, bevelThickness: blockBevel, bevelSize: .055, bevelOffset: -.055, bevelSegments: 4,
     });
-    const face = material(palette[i], null, .78);
+    const face = material(palette[i], matte, .88);
     const edge = material(face.color.clone().multiplyScalar(.72), null, .82);
     surface(geometry, [face, edge], 0, body, true);
     const mark = line(points, '#4d2d19', blockDepth + blockBevel + .008, body);

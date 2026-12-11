@@ -95,7 +95,10 @@ test('partial, sparse, or non-finite input cannot pass', () => {
 
 test('mouse drag, touch placement, transforms and reveal share one game state', t => {
   let trace, strokes, capture, resizeObserverDisconnected;
+  const matteTiles = [];
   const ctx = {
+    createImageData(w, h) { return { data: new Uint8ClampedArray(w * h * 4) }; },
+    putImageData(image) { matteTiles.push(image.data); }, createPattern() { return {}; },
     setTransform() {}, beginPath() { this.points = []; }, closePath() {}, stroke() { strokes++; },
     moveTo(x, y) { this.points.push([x, y]); }, lineTo(x, y) { this.points.push([x, y]); },
     fill() { trace.push(this.points); }, fillRect() { trace = []; strokes = 0; },
@@ -131,6 +134,10 @@ test('mouse drag, touch placement, transforms and reveal share one game state', 
   const [, stage, toolbar] = root.children[0].children;
   const [canvas] = stage.children;
   const [picker, counterclockwise, clockwise, flip] = toolbar.children;
+  assert.equal(matteTiles.length, 7);
+  for (const tile of matteTiles) {
+    assert.ok(new Set(tile.filter((_, index) => index % 4 === 0)).size > 10, 'the finish is not a solid color');
+  }
   assert.equal(canvas.style.touchAction, 'none');
   assert.equal(stage.children.length, 1);
   assert.equal(counterclockwise.disabled, true);
