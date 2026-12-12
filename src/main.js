@@ -68,15 +68,19 @@ function updateQuickPicker() {
   $('[data-step="-1"]').disabled = index <= 0;
   $('[data-step="1"]').disabled = index >= list.length - 1;
 }
-function drawPicker() {
+function drawPicker({ revealCurrent = false } = {}) {
   updateQuickPicker();
+  const listTop = $('.question-list')?.scrollTop;
   $('.picker').innerHTML = '<div class="picker-head"><h2>选题练习</h2><span class="category-progress">已完成 ' + completedIn(selected) + ' / ' + selected.game.questions.length + '</span></div><div class="filters" role="group" aria-label="难度筛选">' + Object.entries({ all:'全部', ...levels }).map(([key,label]) =>     '<button type="button" data-level="' + key + '" aria-pressed="' + (key === difficulty) + '">' + label + '</button>').join('') + '</div><div class="question-list" aria-label="题目列表">' + filtered().map(q => {
       const no = String(selected.game.questions.indexOf(q) + 1).padStart(2,'0');
       const current = q === question ? ' aria-current="true"' : '';
       const done = solved.has(idFor(q));
       return '<button type="button" class="question-link" data-question="' + e(q.id) + '"' + current + '><span class="question-no">' + no + '</span><span class="question-name">' + e(q.title) + '</span><span class="level level-' + q.difficulty + '">' + levels[q.difficulty] + '</span>' + (done ? doneLabel : '') + '</button>';
     }).join('') + '</div>';
+  if (listTop !== undefined && !revealCurrent) $('.question-list').scrollTop = listTop;
+  else $('.question-link[aria-current="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
 }
+
 function showFeedback(message, tone = 'neutral') {
   const el = $('#feedback');
   el.textContent = message;
@@ -187,7 +191,7 @@ function goToQuestion(cat, next) {
   if (cat !== selected || !filtered().includes(next)) difficulty = 'all';
   selected = cat;
   question = next;
-  updateCategorySelection(); drawPicker(); openQuestion({ focus: true }); scrollBoard();
+  updateCategorySelection(); drawPicker({ revealCurrent: true }); openQuestion({ focus: true }); scrollBoard();
 }
 $('#quick-question').addEventListener('change', event => {
   const value = event.currentTarget.value;

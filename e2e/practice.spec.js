@@ -28,6 +28,33 @@ test('published subpath loads all games and all difficulty groups', async ({ pag
   expect(errors).toEqual([]);
 });
 
+test('the two-column picker scrolls internally without stretching the whole practice row', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto('./');
+  const picker = page.locator('.picker');
+  const list = page.locator('.question-list');
+  const board = page.locator('#board');
+  const before = await Promise.all([picker.boundingBox(), list.boundingBox(), board.boundingBox()]);
+  expect(before.every(Boolean)).toBe(true);
+  expect(await list.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true);
+  expect(before[0].height).toBeLessThan(before[2].height);
+
+  await page.locator('#quick-question').selectOption('tangram:tg-dagger');
+  await expect(page.locator('#game-title')).toHaveText('古剑');
+  await expect(page.locator('.question-link').last()).toBeInViewport({ ratio: 0.99 });
+  expect(await list.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+  expect((await picker.boundingBox()).height).toBeLessThan((await board.boundingBox()).height);
+});
+
+test('the single-column picker keeps its horizontal question strip', async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 900 });
+  await page.goto('./');
+  const list = page.locator('.question-list');
+  expect(await list.evaluate(node => ({ overflowX: getComputedStyle(node).overflowX, overflowY: getComputedStyle(node).overflowY, maxHeight: getComputedStyle(node).maxHeight })))
+    .toEqual({ overflowX: 'auto', overflowY: 'hidden', maxHeight: 'none' });
+});
+
 test('tangram filters reflect silhouette clues and keep progress after reclassification', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('puzzle-practice-solved-v1', JSON.stringify(['tangram:tg-square'])));
   await page.goto('./');
