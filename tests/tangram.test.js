@@ -179,7 +179,7 @@ test('mouse drag, touch placement, transforms and reveal share one game state', 
   for (const tile of grainTiles.slice(1)) {
     assert.ok(grainVariation(tile, 0, 2) > 2 * grainVariation(tile, 2, 0), 'wood texture has a distinct direction');
   }
-  assert.equal(canvas.style.touchAction, 'none');
+  assert.equal(canvas.style.touchAction, 'manipulation');
   assert.equal(stage.children.length, 1);
   assert.equal(counterclockwise.disabled, true);
   assert.equal(game.check().correct, false);
@@ -191,6 +191,14 @@ test('mouse drag, touch placement, transforms and reveal share one game state', 
   const { width, height, left, top } = canvas.getBoundingClientRect();
   const x = left + (a + c + e) / 3 / unitsW * width;
   const y = top + (b + d + f) / 3 / unitsH * height;
+  function touchIsConsumed(clientX, clientY) {
+    const touches = [{ clientX, clientY }];
+    return !canvas.dispatchEvent(Object.assign(new Event('touchstart', { cancelable: true }), {
+      touches, changedTouches: touches,
+    }));
+  }
+  assert.equal(touchIsConsumed(x, y), true, 'a piece touch takes priority over page scroll');
+  assert.equal(touchIsConsumed(left + 1, top + 1), false, 'empty wood allows native scrolling');
   function mouse(type, clientX, clientY) {
     canvas.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), {
       pointerId: 4, pointerType: 'mouse', button: 0, clientX, clientY,
@@ -227,6 +235,9 @@ test('mouse drag, touch placement, transforms and reveal share one game state', 
   game.reveal();
   game.reveal();
   assert.equal(reveals, 1);
+  const revealedPoint = trace[1].reduce(([x, y], [a, b]) => [x + a / 3, y + b / 3], [0, 0]);
+  assert.equal(touchIsConsumed(left + revealedPoint[0] / unitsW * width, top + revealedPoint[1] / unitsH * height), false,
+    'visible pieces no longer claim a gesture after revealing the answer');
   assert.equal(results.length, 1);
   assert.equal(game.check().correct, true);
   assert.equal(results.at(-1).correct, true);

@@ -289,7 +289,7 @@ function createView(stage, world, outline) {
   let gl;
   try { gl = canvas.getContext('webgl2', { antialias: true, alpha: false }); } catch { /* fallback */ }
   if (!gl) canvas = element('canvas', 'canvas');
-  Object.assign(canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'none', cursor: 'grab' });
+  Object.assign(canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'manipulation', cursor: 'grab' });
   canvas.setAttribute('aria-label', '七巧板拼图区');
   stage.append(canvas);
   const dpr = () => Math.min(globalThis.devicePixelRatio || 1, 2);
@@ -456,7 +456,7 @@ export function mount(container, question, { onCheck, onReveal, onSolved } = {})
 
   const root = element('div', 'game', { width: '100%', maxWidth: '43rem', marginInline: 'auto', boxSizing: 'border-box' });
   const instruction = element('p', 'instructions', { fontSize: '0.9rem', margin: '0 0 0.55rem' },
-    '按住拼片直接拖动。要滚动页面，请从木板外侧滑动。也可以先点拼片，再点空处放下。');
+    '按住拼片直接拖动，从木板空白处或外侧滑动可滚动页面。也可以先点拼片，再点空处放下。');
   const stage = element('div', 'stage', {
     position: 'relative', width: '100%', aspectRatio: (world.right - world.left) + ' / ' + (world.top - world.bottom),
     border: '1px solid #9f754e', borderRadius: '14px', overflow: 'hidden', boxSizing: 'border-box', background: '#eac69b', boxShadow: '0 3px 0 #b98d62, 0 7px 15px #59371c24',
@@ -627,6 +627,12 @@ export function mount(container, question, { onCheck, onReveal, onSolved } = {})
     canvas.style.cursor = 'grabbing';
   }
   canvas.addEventListener('pointerdown', beginDrag, { signal });
+  // The canvas is one DOM surface. Cancel the native pan only when the
+  // touch starts on a movable piece, not on the empty wood or a revealed board.
+  canvas.addEventListener('touchstart', event => {
+    if (revealed || !event.cancelable || event.touches.length !== 1) return;
+    if (hitAt(location(event.changedTouches[0])) !== undefined) event.preventDefault();
+  }, { signal, passive: false });
   function movedTooFar(event, start) {
     return Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 8;
   }

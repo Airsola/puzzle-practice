@@ -208,7 +208,7 @@ test('the page scrolls outside the board immediately after loading and switching
   await expect(page.getByRole('combobox', { name: '快速选题' })).toBeInViewport();
 });
 
-test('dragging a piece directly only moves the piece; swiping beside the board scrolls', async ({ page, context, browserName }) => {
+test('dragging a piece only moves the piece; swiping empty wood or beside the board scrolls', async ({ page, context, browserName }) => {
   test.skip(browserName !== 'chromium', 'Continuous touch uses Chrome DevTools Protocol');
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -234,6 +234,14 @@ test('dragging a piece directly only moves the piece; swiping beside the board s
   const destination = point(.50, .22);
   await page.touchscreen.tap(destination.x, destination.y);
   await expect(picker).toHaveValue('0');
+  // Use the same empty point that accepted a tap, before any piece was dropped there.
+  await page.reload();
+  await canvas.evaluate(node => window.scrollBy(0, node.getBoundingClientRect().top - 100));
+  await drag([destination, ...[30, 85, 155, 210].map(dy => ({ x: destination.x, y: destination.y + dy }))]);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(initial - 30);
+  await expect(picker).toHaveValue('');
+
+  await canvas.evaluate(node => window.scrollBy(0, node.getBoundingClientRect().top - 100));
   const gutter = { x: 12, y: point(0, .50).y };
   await drag([gutter, ...[30, 85, 155, 210].map(dy => ({ x: gutter.x, y: gutter.y + dy }))]);
   await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(initial - 30);
