@@ -63,15 +63,15 @@ function solveWithinBudget(question) {
   return solved;
 }
 
-test('catalog has twelve distinct puzzles and four per difficulty', () => {
-  assert.equal(questions.length, 12);
-  assert.equal(new Set(questions.map(question => question.id)).size, 12);
-  assert.equal(new Set(questions.map(question => JSON.stringify(question.start))).size, 12);
+test('expanded catalog has distinct puzzles across every difficulty', () => {
+  assert.equal(questions.length, 22);
+  assert.equal(new Set(questions.map(question => question.id)).size, 22);
+  assert.equal(new Set(questions.map(question => JSON.stringify(question.start))).size, 22);
   assert.deepEqual(questions.filter(question => Array.isArray(question.start)).map(question => question.difficulty),
     ['low', 'medium', 'high']);
   assert.deepEqual(Object.fromEntries(['low', 'medium', 'high'].map(difficulty => [
     difficulty, questions.filter(question => question.difficulty === difficulty).length,
-  ])), { low: 4, medium: 4, high: 4 });
+  ])), { low: 7, medium: 7, high: 8 });
   for (const question of questions) {
     assert.equal(question.hints.length, 2);
     assert.notEqual(question.hints[0], question.hints[1]);

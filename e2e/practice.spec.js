@@ -47,6 +47,21 @@ test('the two-column picker scrolls internally without stretching the whole prac
   expect((await picker.boundingBox()).height).toBeLessThan((await board.boundingBox()).height);
 });
 
+test('expanded matchstick and pattern banks expose their new final questions', async ({ page }) => {
+  await page.goto('./');
+  await page.locator('[data-category="matches"]').click();
+  await expect(page.locator('.question-link')).toHaveCount(22);
+  await page.locator('#quick-question').selectOption('matches:mt-seven-two-nine');
+  await expect(page.locator('#game-title')).toHaveText('七加二等于九');
+  await expect(page.locator('.mt-stage')).toBeVisible();
+
+  await page.locator('[data-category="patterns"]').click();
+  await expect(page.locator('.question-link')).toHaveCount(24);
+  await page.locator('#quick-question').selectOption('patterns:pattern-triangle-dots');
+  await expect(page.locator('#game-title')).toHaveText('三角点阵长大了');
+  await expect(page.locator('.patterns__choice')).toHaveCount(4);
+});
+
 test('the single-column picker keeps its horizontal question strip', async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 900 });
   await page.goto('./');
@@ -149,14 +164,14 @@ test('touch selection lets a child retry, solve and keep progress after reload',
   await expect(page.locator('#celebration, .celebration-toast, .celebration-confetti')).toHaveCount(0);
   await expect(page.locator('.board-done')).toBeVisible();
   await expect(page.locator('.question-link[aria-current="true"] .done')).toHaveText('✓ 已完成');
-  await expect(page.locator('.category-progress')).toHaveText('已完成 1 / 12');
+  await expect(page.locator('.category-progress')).toHaveText('已完成 1 / 24');
   await page.getByRole('button', { name: '检查答案' }).tap();
   await expect(page.locator('#progress')).toHaveText(`独立完成 1 / ${total}`);
   await page.reload();
   await expect(page.locator('#progress')).toHaveText(`独立完成 1 / ${total}`);
   await choose(page, 'patterns');
   await expect(page.locator('.board-done')).toBeVisible();
-  await expect(page.locator('.category-progress')).toHaveText('已完成 1 / 12');
+  await expect(page.locator('.category-progress')).toHaveText('已完成 1 / 24');
   await expect(page.locator('#celebration')).toHaveCount(0);
 });
 

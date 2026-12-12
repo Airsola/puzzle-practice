@@ -12,6 +12,7 @@ const icon = (art) => '<svg viewBox="0 0 48 48" aria-hidden="true" focusable="fa
 const mark = (label, art) => ({ label, art });
 const number = (value) => mark(String(value), '<span class="patterns__number">' + value + '</span>');
 const missing = mark('空格', '<span class="patterns__blank">?</span>');
+const numberPair = (first, second) => mark(first + '和' + second, '<span class="patterns__number">' + first + '，' + second + '</span>');
 
 function lantern(color, leaf) {
   const [fill, stroke, name] = colors[color];
@@ -79,6 +80,23 @@ const blueSquare = tile('square', 'blue');
 const yellowSquare = tile('square', 'gold');
 const purpleStar = tile('star', 'purple');
 const greenTriangle = tile('triangle', 'green');
+const blueTriangle = tile('triangle', 'blue');
+const purpleCircle = tile('circle', 'purple');
+const blackCircle = mark('深色圆形', icon('<circle cx="24" cy="24" r="15" fill="#344052" stroke="#17202c" stroke-width="2.5"/>'));
+const whiteTriangle = mark('浅色三角形', icon('<path d="M24 8 41 38H7Z" fill="#fffdf8" stroke="#59616c" stroke-width="2.5" stroke-linejoin="round"/>'));
+const blackSquare = mark('深色方形', icon('<rect x="10" y="10" width="28" height="28" rx="5" fill="#344052" stroke="#17202c" stroke-width="2.5"/>'));
+const whiteCircle = mark('浅色圆形', icon('<circle cx="24" cy="24" r="15" fill="#fffdf8" stroke="#59616c" stroke-width="2.5"/>'));
+const blackTriangle = mark('深色三角形', icon('<path d="M24 8 41 38H7Z" fill="#344052" stroke="#17202c" stroke-width="2.5" stroke-linejoin="round"/>'));
+const whiteSquare = mark('浅色方形', icon('<rect x="10" y="10" width="28" height="28" rx="5" fill="#fffdf8" stroke="#59616c" stroke-width="2.5"/>'));
+
+function dots(rows) {
+  const circles = [];
+  for (let row = 0; row < rows; row++) for (let column = 0; column <= row; column++) {
+    const x = 24 + (column - row / 2) * 10;
+    circles.push('<circle cx="' + x + '" cy="' + (10 + row * 10) + '" r="3.4" fill="#684699"/>');
+  }
+  return mark((rows * (rows + 1) / 2) + '个三角点', icon(circles.join('')));
+}
 
 export const questions = [
   {
@@ -118,6 +136,38 @@ export const questions = [
     choices: [arrow(1), arrow(2), arrow(0), arrow(3)],
   },
   {
+    id: 'pattern-rabbit-jumps', title: '小兔等步跳', difficulty: 'low',
+    prompt: '小兔每次都向前跳同样多格。下一次会落在几号格？',
+    hints: ['比较相邻两个数，每次增加了多少？', '7－4、10－7、13－10都等于3，所以还要加3。'],
+    answer: '16', explanation: '小兔每次跳3格：4、7、10、13，所以下一次落在13＋3＝16号格。',
+    board: { ...strip('lime', '每道弧线都跳同样远', nums(4, 7, 10, 13, '?')), stepping: true },
+    choices: nums(16, 15, 17, 14),
+  },
+  {
+    id: 'pattern-odd-groups', title: '圆形方形轮流来', difficulty: 'low',
+    prompt: '每组图形比上一组多1个，形状在圆形和方形之间轮换。下一组是什么？',
+    hints: ['先只数每组有几个，再只看形状。', '数量是1、2、3、4、5，下一组有6个；圆、方轮换，下一组用方形。'],
+    answer: '6个方形', explanation: '数量每次多1，1到5后面是6；奇数组用圆形，偶数组用方形，所以是6个方形。',
+    board: strip('sky', '数量增加，形状轮换', [mark('1个圆形', blueCircle.art), mark('2个方形', blueSquare.art), mark('3个圆形', redCircle.art), mark('4个方形', redSquare.art), mark('5个圆形', purpleCircle.art), missing]),
+    choices: [mark('6个方形', blueSquare.art), mark('6个圆形', blueCircle.art), mark('5个方形', yellowSquare.art), mark('7个圆形', redCircle.art)],
+  },
+  {
+    id: 'pattern-hundred-window', title: '百数表隐身窗', difficulty: 'low',
+    prompt: '这是百数表的一小块：向右加1，向下加10。问号处是什么数？',
+    hints: ['看问号左右两边：34、问号、36。', '也可以从25向下加10，或从45向上减10。'],
+    answer: '35', explanation: '百数表中向右加1，所以34后面、36前面是35；向下检查，25＋10也等于35。',
+    board: grid('peach', '百数表的一小块', [nums(24,25,26), nums(34,'?',36), nums(44,45,46)]),
+    choices: nums(35, 33, 45, 25),
+  },
+  {
+    id: 'pattern-find-mistake', title: '修好双色图案', difficulty: 'low',
+    prompt: '颜色应当深浅轮流，形状应当按圆、三角、方重复。第6块应该换成什么？',
+    hints: ['第6块的形状“方形”已经对了，检查颜色。', '第1、3、5块是深色，第2、4、6块应该是浅色。'],
+    answer: '浅色方形', explanation: '形状是圆、三角、方循环，第6块是方形；颜色深、浅轮流，第6块应是浅色，所以换成浅色方形。',
+    board: { ...strip('lilac', '找出最后一块的错误', [blackCircle, whiteTriangle, blackSquare, whiteCircle, blackTriangle, blackSquare]), labels: true },
+    choices: [whiteSquare, whiteTriangle, blackCircle, whiteCircle],
+  },
+  {
     id: 'pattern-submarine', title: '两艘潜水艇的编号', difficulty: 'medium',
     prompt: '两艘潜水艇轮流报自己的号码。它们各自的号码有规律，问号处报几？',
     hints: ['把上排和下排分开看，不要把两艘潜水艇的号码比在一起。', '看看下排：12、10、8。每次少多少？'],
@@ -145,6 +195,38 @@ export const questions = [
     choices: [blueSquare, blueCircle, redSquare, yellowSquare],
   },
   {
+    id: 'pattern-alternating-steps', title: '两种脚步轮流走', difficulty: 'medium',
+    prompt: '小熊按“短一步、长一步”轮流前进。问号处连续两个数是什么？',
+    hints: ['把每次增加的数写出来：先加2，再加4。', '＋2、＋4是一组，19后先加4，再加2。'],
+    answer: '23和25', explanation: '数列轮流加2、加4：5、7、11、13、17、19、23、25。',
+    board: { ...strip('sky', '＋2、＋4轮流重复', nums(5,7,11,13,17,19,'?')), stepping: true },
+    choices: [numberPair(23,25), numberPair(21,23), numberPair(23,27), numberPair(22,25)],
+  },
+  {
+    id: 'pattern-two-box-sum', title: '前两箱合起来', difficulty: 'medium',
+    prompt: '从第三箱开始，每箱数量都等于前两箱合起来。下一箱有多少？',
+    hints: ['检查第三箱：1＋2＝3；第四箱：2＋3＝5。', '最后两箱是5和8，把它们相加。'],
+    answer: '13', explanation: '每个数由前两个数相加得到：1＋2＝3，2＋3＝5，3＋5＝8，所以5＋8＝13。',
+    board: strip('lime', '相邻两箱合成下一箱', nums(1,2,3,5,8,'?')),
+    choices: nums(13,11,12,16),
+  },
+  {
+    id: 'pattern-shared-fences', title: '相连小院的围栏', difficulty: 'medium',
+    prompt: '小院横着相连，共用的边只围一次。1个小院用4段，2个用7段，3个用10段；5个用几段？',
+    hints: ['新增一个小院时，靠着旧小院的一边可以共用。', '每多一个小院，只要再加3段：4、7、10、13、16。'],
+    answer: '16', explanation: '第一个小院用4段，此后每增加一个相连小院只增加3段。5个小院用16段。',
+    board: strip('peach', '相邻小院共用一边', nums(4,7,10,13,'?')),
+    choices: nums(16,20,13,15),
+  },
+  {
+    id: 'pattern-two-lights', title: '两盏灯一起亮', difficulty: 'medium',
+    prompt: '从第1拍开始，A灯在第3、6、9……拍亮，B灯在第4、8、12……拍亮。第一次一起亮是第几拍？',
+    hints: ['分别列出两盏灯亮的拍数。', 'A灯：3、6、9、12；B灯：4、8、12。第一个相同数是12。'],
+    answer: '12', explanation: 'A灯每3拍亮一次，B灯每4拍亮一次；两列拍数第一次都出现12，所以第12拍一起亮。',
+    board: grid('lilac', '两排灯光记录', [nums(3,6,9,12), nums(4,8,12,'?')], { rowLabels: ['A灯','B灯'] }),
+    choices: nums(12,7,6,8),
+  },
+  {
     id: 'pattern-frog', title: '小青蛙越跳越远', difficulty: 'medium',
     prompt: '荷叶上写着小青蛙落下时的格数。每一跳比上一跳多跳一格，下一次落在几号格？',
     hints: ['用后一个数减去前一个数，就知道中间跳了几格。', '前三跳分别跳了 2、3、4 格。第四跳会跳几格？'],
@@ -152,6 +234,38 @@ export const questions = [
     explanation: '跳过的格数是 2、3、4，下一跳是 5 格。从 10 号格跳 5 格，就到了 15 号格。',
     board: { ...strip('lime', '荷叶上的数字是落点', nums(1, 3, 6, 10, '?')), stepping: true },
     choices: nums(13, 14, 16, 15),
+  },
+  {
+    id: 'pattern-double-then-one', title: '翻倍再加一', difficulty: 'high',
+    prompt: '每次都先把前一个数翻倍，再加1。问号处是多少？',
+    hints: ['按题目给的顺序做两步：先乘2，再加1。', '23先翻倍得46，再加1得47。'],
+    answer: '47', explanation: '2×2＋1＝5，5×2＋1＝11，11×2＋1＝23，因此23×2＋1＝47。',
+    board: strip('sky', '每次：×2，再＋1', nums(2,5,11,23,'?')),
+    choices: nums(47,46,48,25),
+  },
+  {
+    id: 'pattern-row-column-check', title: '横竖两条路', difficulty: 'high',
+    prompt: '每行向右都加3，每列向下都加4。问号处是多少？请用横、竖两条路检查。',
+    hints: ['沿最后一行看：10、13、问号。', '沿最后一列也能检查：8、12、问号，每次加4。'],
+    answer: '16', explanation: '横着算是13＋3＝16，竖着算是12＋4＝16，两条路得到同一个答案。',
+    board: grid('lime', '向右＋3｜向下＋4', [nums(2,5,8), nums(6,9,12), nums(10,13,'?')]),
+    choices: nums(16,15,17,14),
+  },
+  {
+    id: 'pattern-border-walk', title: '边框绕一圈', difficulty: 'high',
+    prompt: '4×4方格的外圈从左上角1开始，顺时针每格编号一次。左下角是几？',
+    hints: ['顶边从左到右是1、2、3、4；再沿右边向下。', '右上角和右下角都只数一次，底边从右往左是8、9、10、11。'],
+    answer: '10', explanation: '顶边是1到4，右边向下是5到7，底边从右往左是8、9、10、11，所以左下角是10。',
+    board: grid('peach', '从左上角1开始顺时针', [nums(1,2,3,4), nums('?',0,0,5), nums('?',0,0,6), nums(10,9,8,7)]),
+    choices: nums(10,9,11,12),
+  },
+  {
+    id: 'pattern-triangle-dots', title: '三角点阵长大了', difficulty: 'high',
+    prompt: '每幅点阵在下面添一整行。第4幅一共有多少个点？',
+    hints: ['前三幅分别有1、3、6个点；每次新增一行。', '第4幅在6个点下面添4个点。'],
+    answer: '10个三角点', explanation: '每幅新增一行：1；1＋2＝3；1＋2＋3＝6；第4幅再加4个，共10个点。',
+    board: strip('lilac', '每次在下面添一行', [dots(1), dots(2), dots(3), missing]),
+    choices: [dots(4), mark('9个三角点', dots(3).art), mark('8个三角点', dots(2).art), mark('12个三角点', dots(4).art)],
   },
   {
     id: 'pattern-orchard-grid', title: '果园装箱表', difficulty: 'high',

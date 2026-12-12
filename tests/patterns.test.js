@@ -7,20 +7,32 @@ const known = {
   'pattern-picnic': '梨子',
   'pattern-steps': '4级台阶',
   'pattern-spinner': '朝左的箭头',
+  'pattern-rabbit-jumps': '16',
+  'pattern-odd-groups': '6个方形',
+  'pattern-hundred-window': '35',
+  'pattern-find-mistake': '浅色方形',
   'pattern-submarine': '6',
   'pattern-reflection': '小屋',
   'pattern-badges': '蓝色方形',
+  'pattern-alternating-steps': '23和25',
+  'pattern-two-box-sum': '13',
+  'pattern-shared-fences': '16',
+  'pattern-two-lights': '12',
   'pattern-frog': '15',
+  'pattern-double-then-one': '47',
+  'pattern-row-column-check': '16',
+  'pattern-border-walk': '10',
+  'pattern-triangle-dots': '10个三角点',
   'pattern-orchard-grid': '13',
   'pattern-machines': '11',
   'pattern-seashore': '贝壳',
   'pattern-shifting-tiles': '红色方形',
 };
 
-test('12 unique Chinese pattern questions with four per difficulty', () => {
-  assert.equal(questions.length, 12);
-  assert.equal(new Set(questions.map(({ id }) => id)).size, 12);
-  assert.equal(new Set(questions.map(({ title }) => title)).size, 12);
+test('24 unique Chinese pattern questions with eight per difficulty', () => {
+  assert.equal(questions.length, 24);
+  assert.equal(new Set(questions.map(({ id }) => id)).size, 24);
+  assert.equal(new Set(questions.map(({ title }) => title)).size, 24);
   const counts = { low: 0, medium: 0, high: 0 };
   for (const question of questions) {
     assert.ok(Object.hasOwn(counts, question.difficulty));
@@ -34,10 +46,10 @@ test('12 unique Chinese pattern questions with four per difficulty', () => {
     assert.equal(new Set(question.choices.map(({ label }) => label)).size, 4);
     assert.equal(question.choices.filter(({ label }) => label === question.answer).length, 1);
   }
-  assert.deepEqual(counts, { low: 4, medium: 4, high: 4 });
+  assert.deepEqual(counts, { low: 8, medium: 8, high: 8 });
 });
 
-test('answer key matches all twelve questions', () => {
+test('answer key matches all twenty-four questions', () => {
   assert.deepEqual(Object.fromEntries(questions.map(({ id, answer }) => [id, answer])), known);
 });
 
