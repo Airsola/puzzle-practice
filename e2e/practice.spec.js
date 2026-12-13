@@ -50,7 +50,7 @@ test('the two-column picker scrolls internally without stretching the whole prac
 test('expanded matchstick and pattern banks expose their new final questions', async ({ page }) => {
   await page.goto('./');
   await page.locator('[data-category="matches"]').click();
-  await expect(page.locator('.question-link')).toHaveCount(22);
+  await expect(page.locator('.question-link')).toHaveCount(45);
   await page.locator('#quick-question').selectOption('matches:mt-seven-two-nine');
   await expect(page.locator('#game-title')).toHaveText('七加二等于九');
   await expect(page.locator('.mt-stage')).toBeVisible();
@@ -173,6 +173,24 @@ test('touch selection lets a child retry, solve and keep progress after reload',
   await expect(page.locator('.board-done')).toBeVisible();
   await expect(page.locator('.category-progress')).toHaveText('已完成 1 / 24');
   await expect(page.locator('#celebration')).toHaveCount(0);
+});
+
+test('old progress survives a new beginner solve and reload', async ({ page }) => {
+  await page.goto('./');
+  const key = 'puzzle-practice-solved-v1';
+  const previous = ['matches:mt-change-sign', 'matches:mt-seven-two-nine', 'patterns:pattern-lanterns', 'tangram:tg-square'];
+  await page.evaluate(([key, ids]) => localStorage.setItem(key, JSON.stringify(ids)), [key, previous]);
+  await page.reload();
+  await page.locator('#quick-question').selectOption('matches:mt-middle-wall');
+  await expect(page.locator('.category-progress')).toHaveText('已完成 2 / 45');
+  await page.locator('.mt-slot[data-slot="v30"]').tap();
+  await page.locator('.mt-slot[data-slot="v10"]').tap();
+  await page.getByRole('button', { name: '检查答案' }).tap();
+  await expect(page.locator('.category-progress')).toHaveText('已完成 3 / 45');
+  await page.reload();
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), key))
+    .toEqual([...previous, 'matches:mt-middle-wall']);
+  await expect(page.locator('#progress')).toHaveText('独立完成 5 / ' + total);
 });
 
 test('matchsticks accepts a touch move that makes the equation true', async ({ page }) => {

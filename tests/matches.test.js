@@ -64,14 +64,14 @@ function solveWithinBudget(question) {
 }
 
 test('expanded catalog has distinct puzzles across every difficulty', () => {
-  assert.equal(questions.length, 22);
-  assert.equal(new Set(questions.map(question => question.id)).size, 22);
-  assert.equal(new Set(questions.map(question => JSON.stringify(question.start))).size, 22);
+  assert.equal(questions.length, 45);
+  assert.equal(new Set(questions.map(question => question.id)).size, 45);
+  assert.equal(new Set(questions.map(question => JSON.stringify(question.start))).size, 45);
   assert.deepEqual(questions.filter(question => Array.isArray(question.start)).map(question => question.difficulty),
-    ['low', 'medium', 'high']);
+    ['low', 'low', 'low', 'low', 'medium', 'medium', 'high', 'high']);
   assert.deepEqual(Object.fromEntries(['low', 'medium', 'high'].map(difficulty => [
     difficulty, questions.filter(question => question.difficulty === difficulty).length,
-  ])), { low: 7, medium: 7, high: 8 });
+  ])), { low: 22, medium: 12, high: 11 });
   for (const question of questions) {
     assert.equal(question.hints.length, 2);
     assert.notEqual(question.hints[0], question.hints[1]);
@@ -124,7 +124,7 @@ test('validation distinguishes wrong arithmetic, incomplete glyphs, and incorrec
   const invalidOperator = matches(question.start);
   assert.equal(moveMatch(slots, invalidOperator, '1:h', '2:f'), true);
   assert.match(checkBoard(question, invalidOperator).message, /运算符/);
-  assert.match(checkBoard(questions[1], matches('5+1=6')).message, /恰好 1/);
+  assert.match(checkBoard(questions.find(q => q.id === 'mt-change-sign'), matches('5+1=6')).message, /恰好 1/);
   assert.match(checkBoard(question, matches(question.start)).message, /现在有 0/);
 });
 
